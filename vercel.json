@@ -1,5 +1,10 @@
 {
   "trailingSlash": true,
+  "functions": {
+    "api/share-note.ts": {
+      "includeFiles": "public/api/resorts.json"
+    }
+  },
   "rewrites": [
     {
       "source": "/share/",
