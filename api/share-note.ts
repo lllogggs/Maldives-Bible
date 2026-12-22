@@ -33,22 +33,40 @@ const getQueryString = (value: string | string[] | undefined): string =>
 
 let cachedResorts: RawResort[] | null = null;
 
+const RESORT_FILES = [
+  'resorts.json',
+  'resorts2.json',
+  'resorts3.json',
+  'resorts4.json',
+  'resorts5.json',
+  'resorts6.json',
+  'resorts7.json',
+  'resorts8.json',
+  'resorts9.json',
+];
+
 async function loadResorts(): Promise<RawResort[]> {
   if (cachedResorts) return cachedResorts;
-  const candidates = [
-    resolve(process.cwd(), 'public', 'api', 'resorts.json'),
-    resolve(process.cwd(), 'dist', 'api', 'resorts.json'),
+  const baseDirs = [
+    resolve(process.cwd(), 'public', 'api'),
+    resolve(process.cwd(), 'dist', 'api'),
   ];
-  for (const filePath of candidates) {
-    try {
-      const raw = await readFile(filePath, 'utf8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        cachedResorts = parsed;
-        return parsed;
+  for (const baseDir of baseDirs) {
+    const collected: RawResort[] = [];
+    for (const fileName of RESORT_FILES) {
+      try {
+        const raw = await readFile(resolve(baseDir, fileName), 'utf8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          collected.push(...parsed);
+        }
+      } catch {
+        // Ignore missing shard and continue.
       }
-    } catch {
-      // Try next candidate path.
+    }
+    if (collected.length > 0) {
+      cachedResorts = collected;
+      return collected;
     }
   }
   return [];

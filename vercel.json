@@ -2,7 +2,7 @@
   "trailingSlash": true,
   "functions": {
     "api/share-note.ts": {
-      "includeFiles": "public/api/resorts.json"
+      "includeFiles": "public/api/resorts*.json"
     }
   },
   "rewrites": [
