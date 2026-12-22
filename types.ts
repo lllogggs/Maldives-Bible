@@ -94,13 +94,7 @@ export interface PreferredConditions {
   privatePool: boolean;
   waterVilla: boolean;
   richDining: boolean;
-}
-
-export interface SelectionContext {
-  budgetTier: BudgetTier;
-  transferPref: TransferPreference;
-  experiencePriority: ExperiencePriority;
-  preferred: PreferredConditions;
+  familyFriendly: boolean;
 }
 
 export interface Filters {
@@ -113,6 +107,7 @@ export interface Filters {
   hasPrivatePool: boolean;
   onlyLiked: boolean;
   minSnorkeling?: number;
+  familyFriendly?: boolean;
 }
 
 export type SortOption =

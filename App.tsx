@@ -22,9 +22,10 @@ import {
 } from './types';
 import {
   DEFAULT_PREFERRED_CONDITIONS,
-  buildCoupleShareSummary,
   buildCriteriaBadges,
+  buildShareSummary,
   countPreferredMatches,
+  isFamilyFriendlyResort,
   parseCriteriaFromParam,
   serializeCriteriaToParam,
 } from './utils/resortInsights';
@@ -338,6 +339,7 @@ const DEFAULT_FILTERS: Filters = {
   hasPrivatePool: false,
   onlyLiked: false,
   minSnorkeling: 0,
+  familyFriendly: false,
 };
 
 const areFilterValuesEqual = <K extends keyof Filters>(left: Filters[K], right: Filters[K]) => {
@@ -356,7 +358,8 @@ const areFiltersEqual = (left: Filters, right: Filters) =>
   left.minRestaurants === right.minRestaurants &&
   left.hasPrivatePool === right.hasPrivatePool &&
   left.onlyLiked === right.onlyLiked &&
-  (left.minSnorkeling ?? 0) === (right.minSnorkeling ?? 0);
+  (left.minSnorkeling ?? 0) === (right.minSnorkeling ?? 0) &&
+  Boolean(left.familyFriendly) === Boolean(right.familyFriendly);
 
 const getActiveFilterCount = (filters: Filters) => [
   filters.searchTerm.trim().length > 0,
@@ -367,6 +370,7 @@ const getActiveFilterCount = (filters: Filters) => [
   filters.hasPrivatePool,
   filters.onlyLiked,
   (filters.minSnorkeling ?? 0) > 0,
+  Boolean(filters.familyFriendly),
 ].filter(Boolean).length;
 
 const parseNumberParam = (value: string | null, fallback: number) => {
@@ -1792,6 +1796,7 @@ const App: React.FC = () => {
         0,
         5
       ),
+      familyFriendly: params.get('family') === '1',
     };
 
     setFilters(parsedFilters);
@@ -1856,6 +1861,9 @@ const App: React.FC = () => {
     }
     if ((filters.minSnorkeling ?? 0) > 0) {
       processedResorts = processedResorts.filter(resort => resort.snorkelingQuality >= (filters.minSnorkeling ?? 0));
+    }
+    if (filters.familyFriendly) {
+      processedResorts = processedResorts.filter(isFamilyFriendlyResort);
     }
     processedResorts = processedResorts.filter(resort => resort.restaurants >= filters.minRestaurants);
     if (filters.onlyLiked) {
@@ -2027,6 +2035,9 @@ const App: React.FC = () => {
     }
     if ((filters.minSnorkeling ?? 0) > 0) {
       params.set('snorkel', String(filters.minSnorkeling));
+    }
+    if (filters.familyFriendly) {
+      params.set('family', '1');
     }
     const existingParams = new URLSearchParams(window.location.search);
     if (sharedCompareList && existingParams.get('shared') === '1') {
@@ -2258,14 +2269,14 @@ const App: React.FC = () => {
       shareUrl.searchParams.set('c', encodedCriteria);
     }
 
-    const summary = buildCoupleShareSummary(selectedResorts, activeCriteria);
+    const summaryText = buildShareSummary(selectedResorts, activeCriteria);
     void performShare(
       {
-        title: `${selectedResorts.map(r => r.name).join(' vs ')} 선택 노트 | 몰디브 바이블`,
-        text: `${summary.headline} ${summary.diffLine}`,
+        title: `${selectedResorts.map(r => r.name).join(' vs ')} 비교 | 몰디브 바이블`,
+        text: summaryText,
         url: shareUrl.toString(),
       },
-      '선택 노트',
+      '비교 링크',
       {
         content_type: 'resort_comparison',
         item_id: selectedResorts.map(resort => resort.id).join(','),
@@ -2388,7 +2399,7 @@ const App: React.FC = () => {
         `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
       );
     }
-    showToast('내 선택 노트로 복제했어요. 이제 자유롭게 후보를 바꿀 수 있어요.');
+    showToast('내 비교함으로 복사했습니다.');
   };
 
   const handleOpenShortlistFromHeader = () => {
@@ -2714,28 +2725,34 @@ const App: React.FC = () => {
         if ((candidateFilters.minSnorkeling ?? 0) > 0 && resort.snorkelingQuality < (candidateFilters.minSnorkeling ?? 0)) {
           return false;
         }
+        if (candidateFilters.familyFriendly && !isFamilyFriendlyResort(resort)) {
+          return false;
+        }
         if (resort.restaurants < candidateFilters.minRestaurants) return false;
         return true;
       }).length;
 
     const candidates: Array<{ id: string; label: string; patch: Partial<Filters> }> = [];
+    if (filters.familyFriendly) {
+      candidates.push({ id: 'family', label: '패밀리룸·키즈클럽 해제', patch: { familyFriendly: false } });
+    }
     if (filters.hasPrivatePool) {
-      candidates.push({ id: 'pool', label: '개인풀 필수 조건 풀기', patch: { hasPrivatePool: false } });
+      candidates.push({ id: 'pool', label: '개인풀 해제', patch: { hasPrivatePool: false } });
     }
     if ((filters.minSnorkeling ?? 0) > 0) {
-      candidates.push({ id: 'snorkel', label: '수중환경 점수 조건 풀기', patch: { minSnorkeling: 0 } });
+      candidates.push({ id: 'snorkel', label: '수중환경 점수 해제', patch: { minSnorkeling: 0 } });
     }
     if (filters.transportation.length > 0) {
-      candidates.push({ id: 'transport', label: '이동수단 제한 풀기', patch: { transportation: [] } });
+      candidates.push({ id: 'transport', label: '이동수단 해제', patch: { transportation: [] } });
     }
     if (filters.minPrice > 0 || filters.maxPrice < 50000) {
-      candidates.push({ id: 'budget', label: '리조트 예산 범위 넓히기', patch: { minPrice: 0, maxPrice: 50000 } });
+      candidates.push({ id: 'budget', label: '예산 범위 초기화', patch: { minPrice: 0, maxPrice: 50000 } });
     }
     if (filters.roomTypes.length > 0) {
-      candidates.push({ id: 'room', label: '객실 타입 제한 풀기', patch: { roomTypes: [] } });
+      candidates.push({ id: 'room', label: '객실 타입 해제', patch: { roomTypes: [] } });
     }
     if (filters.minRestaurants > 0) {
-      candidates.push({ id: 'dining', label: '레스토랑 개수 제한 풀기', patch: { minRestaurants: 0 } });
+      candidates.push({ id: 'dining', label: '레스토랑 개수 해제', patch: { minRestaurants: 0 } });
     }
     if (filters.searchTerm.trim().length > 0) {
       candidates.push({ id: 'search', label: '검색어 지우기', patch: { searchTerm: '' } });
@@ -2763,7 +2780,7 @@ const App: React.FC = () => {
     shortlistResorts.length > 0;
 
   return (
-    <div className={`min-h-screen bg-[#FAF9F6] text-[#0B253A] ${shouldShowCompareTray ? 'pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(7.5rem+env(safe-area-inset-bottom))]' : 'pb-0'}`}>
+    <div className={`min-h-screen bg-white text-gray-900 ${shouldShowCompareTray ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-0'}`}>
       <Header
         isImageEditMode={isImageEditMode}
         onToggleImageEditMode={handleToggleImageEditMode}
@@ -2773,7 +2790,7 @@ const App: React.FC = () => {
         shortlistCount={compareList.length}
         onOpenShortlist={handleOpenShortlistFromHeader}
       />
-      <main className="mx-auto max-w-[1320px] px-4 py-5 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-[1280px] px-4 py-5 sm:px-6 lg:px-8">
         <NavBar
           currentPath={activeNavigationPath}
           currentView={currentView}
@@ -2834,17 +2851,12 @@ const App: React.FC = () => {
               />
             ) : (
               <div className="space-y-5">
-                <header className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
-                  <div>
-                    <p className="font-editorial-serif text-sm italic tracking-[0.06em] text-[#0A6C74]">
-                      Maldives Selection Explorer
-                    </p>
-                    <h1 className="font-brand-heading mt-0.5 text-2xl text-[#0B253A] sm:text-3xl">
-                      몰디브 리조트 비교
-                    </h1>
-                  </div>
-                  <p className="text-xs leading-5 text-[#5A6B7B] sm:text-right sm:text-sm">
-                    마음에 드는 2~3곳을 <strong className="text-[#0B253A]">후보에 담기</strong>로 남기면, 차이 요약과 함께 카톡으로 공유할 수 있어요.
+                <header className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                  <h1 className="font-brand-heading text-2xl text-gray-900 sm:text-3xl">
+                    몰디브 리조트 비교
+                  </h1>
+                  <p className="text-xs text-gray-500 sm:text-sm">
+                    최대 3곳을 비교함에 담아 스펙·후기를 나란히 비교할 수 있습니다.
                   </p>
                 </header>
 

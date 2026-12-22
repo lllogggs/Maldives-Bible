@@ -105,13 +105,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const names = matched.map(item => item.name || item.name_en || '').filter(Boolean);
   const title =
     names.length >= 2
-      ? `${names.join(' vs ')} 선택 노트 | 몰디브 바이블`
-      : '몰디브 리조트 선택 노트 | 몰디브 바이블';
+      ? `${names.join(' vs ')} 비교 | 몰디브 바이블`
+      : '몰디브 리조트 비교 | 몰디브 바이블';
 
   const criteriaPrefix =
-    criteriaList.length > 0 ? `${criteriaList.join(', ')} 기준 · ` : '';
+    criteriaList.length > 0 ? `${criteriaList.join(' · ')} · ` : '';
 
-  let diffSnippet = '후보 리조트의 참고가, 이동시간, 수중환경과 실후기를 나란히 비교해 보세요.';
+  let diffSnippet = '후보 리조트의 참고가, 이동시간, 객실과 실후기를 나란히 비교해 보세요.';
   if (matched.length >= 2) {
     const byTravel = [...matched].sort((a, b) => (a.travelTime ?? 999) - (b.travelTime ?? 999));
     const bySnorkel = [...matched].sort((a, b) => (b.snorkelingQuality ?? 0) - (a.snorkelingQuality ?? 0));
@@ -123,9 +123,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       parts.push(`${bySnorkel[0].name} 수중 ${bySnorkel[0].snorkelingQuality}/5`);
     }
     if (parts.length > 0) {
-      diffSnippet = `${criteriaPrefix}${parts.join(' · ')}. 4박 2인 참고가와 확인점을 함께 살펴보세요.`;
+      diffSnippet = `${criteriaPrefix}${parts.join(' · ')}`;
     } else if (criteriaPrefix) {
-      diffSnippet = `${criteriaPrefix}${names.join(', ')} 비교 노트입니다.`;
+      diffSnippet = `${criteriaPrefix}${names.join(', ')}`;
     }
   }
 

@@ -11,12 +11,6 @@ interface HeaderProps {
   onOpenShortlist: () => void;
 }
 
-const isPreviewHost = (): boolean => {
-  if (typeof window === 'undefined') return false;
-  const host = window.location.hostname.toLowerCase();
-  return host !== 'maldivesbible.com' && host !== 'www.maldivesbible.com';
-};
-
 const Header: React.FC<HeaderProps> = ({
   isImageEditMode,
   onToggleImageEditMode,
@@ -26,77 +20,58 @@ const Header: React.FC<HeaderProps> = ({
   shortlistCount,
   onOpenShortlist,
 }) => {
-  const showPreviewBadge = isPreviewHost();
-
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E7E3DA] bg-[#FAF9F6]/92 text-[#0B253A] backdrop-blur-md">
-      <div className="mx-auto max-w-[1320px] px-4 py-2.5 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={onLogoClick}
-            disabled={isHome}
-            aria-label={isHome ? '현재 홈' : '홈으로 이동'}
-            aria-current={isHome ? 'page' : undefined}
-            className="group flex min-w-0 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A6C74] focus-visible:ring-offset-2 disabled:cursor-default"
-          >
-            <span className="block h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-[#E5E2DA] bg-white sm:h-10 sm:w-10">
-              <img
-                src="/android-chrome-192x192.png"
-                alt=""
-                className="h-full w-full object-cover"
-                width={80}
-                height={80}
-              />
-            </span>
-            <span className="min-w-0">
-              <span className="flex items-center gap-2">
-                <span className="font-brand-heading block truncate text-[15px] text-[#0B253A] group-hover:text-[#0A6C74] sm:text-[17px]">
-                  몰디브 바이블
-                </span>
-                {showPreviewBadge && (
-                  <span className="hidden rounded-full border border-[#0A6C74]/25 bg-[#EDF6F6] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#0A6C74] sm:inline-flex">
-                    PREVIEW v2
-                  </span>
-                )}
-              </span>
-              <span className="hidden text-[11px] font-medium text-[#5A6B7B] sm:block">
-                둘이 납득하고 고르는 몰디브 선택 노트
-              </span>
-            </span>
-          </button>
+    <header className="sticky top-0 z-40 border-b border-gray-200 bg-white/95 text-gray-900 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
+        <button
+          type="button"
+          onClick={onLogoClick}
+          disabled={isHome}
+          aria-label={isHome ? '현재 홈' : '홈으로 이동'}
+          aria-current={isHome ? 'page' : undefined}
+          className="group flex min-w-0 items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 disabled:cursor-default"
+        >
+          <img
+            src="/android-chrome-192x192.png"
+            alt=""
+            className="h-8 w-8 shrink-0 rounded-lg border border-gray-200 object-cover sm:h-9 sm:w-9"
+            width={72}
+            height={72}
+          />
+          <span className="font-brand-heading truncate text-base text-gray-900 sm:text-lg">
+            몰디브 바이블
+          </span>
+        </button>
 
-          <div className="flex items-center gap-2">
-            {shortlistCount > 0 && (
-              <button
-                type="button"
-                onClick={onOpenShortlist}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#0A6C74]/25 bg-[#0A6C74] px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#085960] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A6C74] focus-visible:ring-offset-2 sm:min-h-10 sm:px-4 sm:text-sm"
-              >
-                <span>내 후보</span>
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] font-extrabold tabular-nums">
-                  {shortlistCount}
-                </span>
-              </button>
-            )}
+        <div className="flex items-center gap-2">
+          {shortlistCount > 0 && (
+            <button
+              type="button"
+              onClick={onOpenShortlist}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gray-900 px-3.5 text-xs font-bold text-white transition-colors hover:bg-gray-800 sm:h-10 sm:px-4 sm:text-sm"
+            >
+              <span>비교함</span>
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] tabular-nums">
+                {shortlistCount}
+              </span>
+            </button>
+          )}
 
-            {isImageEditFeatureAvailable && (
-              <button
-                type="button"
-                onClick={onToggleImageEditMode}
-                aria-pressed={isImageEditMode}
-                className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A6C74] sm:text-sm ${
-                  isImageEditMode
-                    ? 'border-[#0A6C74] bg-[#EDF6F6] text-[#0A5A61]'
-                    : 'border-[#E5E2DA] bg-white text-[#415466] hover:border-[#CFC9BC]'
-                }`}
-              >
-                <EditIcon />
-                <span className="hidden sm:inline">이미지 편집</span>
-                <span className="font-bold">{isImageEditMode ? 'ON' : 'OFF'}</span>
-              </button>
-            )}
-          </div>
+          {isImageEditFeatureAvailable && (
+            <button
+              type="button"
+              onClick={onToggleImageEditMode}
+              aria-pressed={isImageEditMode}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                isImageEditMode
+                  ? 'border-gray-900 bg-gray-900 text-white'
+                  : 'border-gray-200 bg-white text-gray-700 hover:border-gray-400'
+              }`}
+            >
+              <EditIcon />
+              <span>{isImageEditMode ? '편집 ON' : '편집'}</span>
+            </button>
+          )}
         </div>
       </div>
     </header>

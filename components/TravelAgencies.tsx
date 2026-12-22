@@ -67,17 +67,12 @@ const TravelAgencies: React.FC<TravelAgenciesProps> = ({
 
   return (
     <div className="animate-fade-in space-y-6 pb-12">
-      <section className="flex items-end justify-between border-b border-[#E5E2DA] pb-4">
-        <div>
-          <p className="font-editorial-serif text-sm italic tracking-[0.06em] text-[#0A6C74]">
-            Same-Criteria Quote Comparison
-          </p>
-          <h1 className="font-brand-heading mt-1 text-2xl text-[#0B253A] sm:text-3xl">
-            몰디브 여행사 견적 비교
-          </h1>
-        </div>
-        <span className="rounded-full border border-[#E5E2DA] bg-white px-3 py-1 text-xs font-semibold text-[#415466]">
-          등록 {agencies.length}곳
+      <section className="flex items-end justify-between border-b border-gray-200 pb-4">
+        <h1 className="font-brand-heading text-2xl text-gray-900 sm:text-3xl">
+          몰디브 여행사 견적 비교
+        </h1>
+        <span className="text-xs font-semibold text-gray-500">
+          {agencies.length}곳
         </span>
       </section>
 
@@ -86,14 +81,13 @@ const TravelAgencies: React.FC<TravelAgenciesProps> = ({
         defaultCriteriaNote={defaultCriteriaNote}
       />
 
-      <section className="rounded-2xl border border-[#E5E2DA] bg-[#F4F1EA] p-5 sm:flex sm:items-center sm:justify-between sm:gap-6">
+      <section className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-gray-50 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="max-w-2xl">
-          <h2 className="font-brand-heading text-base text-[#0B253A] sm:text-lg">
-            견적서 조건이 헷갈린다면 운영자에게 먼저 물어보세요
+          <h2 className="font-brand-heading text-base text-gray-900">
+            궁금한 점이 있다면 운영자에게 먼저 물어보세요
           </h2>
-          <p className="mt-1.5 text-sm leading-6 text-[#4D5E6F]">
-            여행사가 아니라 후보와 조건을 함께 정리해 드리는 몰디브바이블 운영자입니다.
-            영업이나 예약 권유 없이 익명으로 편하게 질문하실 수 있어요.
+          <p className="mt-1 text-sm text-gray-600">
+            여행사가 아니라 몰디브바이블 운영자가 조건 정리를 도와드립니다. 영업 없이 익명으로 질문할 수 있습니다.
           </p>
         </div>
 
@@ -102,62 +96,55 @@ const TravelAgencies: React.FC<TravelAgenciesProps> = ({
           target="_blank"
           rel="noopener noreferrer"
           onClick={handleGuideChatClick}
-          className="mt-4 inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FAE100] px-4 py-2.5 text-sm font-bold text-[#371D1E] transition-colors hover:bg-[#f5dc00] sm:mt-0 sm:w-auto"
+          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FAE100] px-4 text-sm font-bold text-[#371D1E] hover:bg-[#f5dc00]"
           aria-label="몰디브바이블 운영자 오픈 카카오톡 새 창에서 열기"
         >
           <KakaoIcon className="h-4 w-4" />
-          카카오톡으로 편하게 질문하기
+          오픈채팅 질문하기
         </a>
       </section>
 
       <section className="space-y-4">
         <div>
-          <h2 className="font-brand-heading text-xl text-[#0B253A]">같은 조건으로 2~3곳에 문의하세요</h2>
-          <p className="mt-1.5 text-sm leading-6 text-[#5A6B7B]">
-            아래 여행사는 페이지를 열 때마다 무작위 순서로 표시되며, 노출 순서는 추천이나 순위와 관계없습니다.
-          </p>
-          <p className="mt-1 text-xs leading-5 text-[#607182]">
-            대조할 항목: 여행 날짜 · 숙박일수 · 객실 타입(개인풀 포함 여부) · 식사 플랜 · 이동편 총액 · 세금 · 취소 조건
+          <h2 className="font-brand-heading text-lg text-gray-900">같은 조건으로 2~3곳에 문의하세요</h2>
+          <p className="mt-1 text-xs text-gray-500">
+            노출 순서는 매번 무작위로 바뀌며 추천이나 순위와 무관합니다.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {randomizedAgencies.map(agency => (
-            <article
-              key={agency.name}
-              className="flex min-h-[104px] flex-col rounded-xl border border-[#E5E2DA] bg-white p-4"
-            >
-              <h3 className="line-clamp-1 text-base font-bold text-[#0B253A]" title={agency.name}>
+            <article key={agency.name} className="flex min-h-[100px] flex-col rounded-xl border border-gray-200 bg-white p-4">
+              <h3 className="line-clamp-1 text-sm font-bold text-gray-900" title={agency.name}>
                 {agency.name}
               </h3>
               <div className="mt-auto flex gap-2 pt-3">
-                {agency.website ? (
+                {agency.website && (
                   <a
                     href={agency.website}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => handleAgencyClick(agency, 'website')}
                     aria-label={`${agency.name} 홈페이지 새 창에서 열기`}
-                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E2DDD2] bg-[#FAF9F6] px-3 text-xs font-semibold text-[#0B253A] transition-colors hover:border-[#0A6C74]"
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-800 hover:border-gray-900"
                   >
                     <LinkIcon className="h-3.5 w-3.5" />
                     홈페이지
                   </a>
-                ) : null}
-
-                {agency.kakao_channel ? (
+                )}
+                {agency.kakao_channel && (
                   <a
                     href={agency.kakao_channel}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => handleAgencyClick(agency, 'kakao')}
                     aria-label={`${agency.name} 카카오톡 채널 새 창에서 열기`}
-                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FAE100] px-3 text-xs font-bold text-[#371D1E] transition-colors hover:bg-[#f5dc00]"
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#FAE100] px-3 text-xs font-bold text-[#371D1E] hover:bg-[#f5dc00]"
                   >
                     <KakaoIcon className="h-3.5 w-3.5" />
                     카톡
                   </a>
-                ) : null}
+                )}
               </div>
             </article>
           ))}
