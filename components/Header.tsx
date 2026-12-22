@@ -10,6 +10,7 @@ interface HeaderProps {
   onLogoClick: () => void;
   isHome: boolean;
   shortlistCount: number;
+  hideShortlistBadge?: boolean;
   onOpenShortlist: () => void;
   currentPath: string;
   currentView: View;
@@ -23,6 +24,7 @@ const Header: React.FC<HeaderProps> = ({
   onLogoClick,
   isHome,
   shortlistCount,
+  hideShortlistBadge = false,
   onOpenShortlist,
   currentPath,
   currentView,
@@ -64,7 +66,7 @@ const Header: React.FC<HeaderProps> = ({
 
           {/* Right Actions */}
           <div className="flex shrink-0 items-center gap-2">
-            {shortlistCount > 0 && (
+            {shortlistCount > 0 && !hideShortlistBadge && (
               <button
                 type="button"
                 onClick={onOpenShortlist}

@@ -189,23 +189,56 @@ export type ComparisonPriorityHighlight = {
   detail: string;
 };
 
+const TRANSFER_FATIGUE_RANK: Record<TransportationType, number> = {
+  [TransportationType.Boat]: 0,
+  [TransportationType.Seaplane]: 1,
+  [TransportationType.Domestic]: 2,
+};
+
+export const getProxiedImageUrl = (rawUrl: string): string | null => {
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return null;
+  if (typeof window !== 'undefined' && (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
+    return null;
+  }
+  return `/api/proxy-image?url=${encodeURIComponent(rawUrl)}`;
+};
+
 export const buildComparisonHighlights = (resorts: Resort[]): ComparisonPriorityHighlight[] => {
   if (resorts.length < 2) return [];
   const highlights: ComparisonPriorityHighlight[] = [];
 
-  const sortedByTravel = [...resorts].sort((a, b) => a.travelTime - b.travelTime);
-  if (sortedByTravel[0].travelTime !== sortedByTravel[sortedByTravel.length - 1].travelTime) {
-    const fastest = sortedByTravel[0];
-    const slowest = sortedByTravel[sortedByTravel.length - 1];
+  const sortedByTravel = [...resorts].sort((a, b) => {
+    if (a.travelTime !== b.travelTime) return a.travelTime - b.travelTime;
+    const rankDiff = (TRANSFER_FATIGUE_RANK[a.transportation] ?? 9) - (TRANSFER_FATIGUE_RANK[b.transportation] ?? 9);
+    if (rankDiff !== 0) return rankDiff;
+    return a.travelCost - b.travelCost;
+  });
+  const bestTravel = sortedByTravel[0];
+  const worstTravel = sortedByTravel[sortedByTravel.length - 1];
+  const hasTravelDifference =
+    bestTravel.travelTime !== worstTravel.travelTime ||
+    bestTravel.transportation !== worstTravel.transportation ||
+    bestTravel.travelCost !== worstTravel.travelCost;
+
+  if (hasTravelDifference) {
+    const timeDiff = worstTravel.travelTime - bestTravel.travelTime;
+    const extraNote =
+      timeDiff > 0
+        ? `최대 ${timeDiff}분 단축`
+        : bestTravel.travelCost < worstTravel.travelCost
+          ? `이동비 1인 ${formatUsd(bestTravel.travelCost)}로 부담 적음`
+          : '대기 부담 적은 이동수단';
     highlights.push({
       id: 'travel',
-      label: '가장 짧은 이동',
-      resortName: fastest.name,
-      detail: `${getTransportationLabel(fastest.transportation)} ${fastest.travelTime}분 (최대 ${slowest.travelTime - fastest.travelTime}분 단축)`,
+      label: '이동 부담 최소',
+      resortName: bestTravel.name,
+      detail: `${getTransportationLabel(bestTravel.transportation)} ${bestTravel.travelTime}분 (${extraNote})`,
     });
   }
 
-  const sortedBySnorkel = [...resorts].sort((a, b) => b.snorkelingQuality - a.snorkelingQuality);
+  const sortedBySnorkel = [...resorts].sort(
+    (a, b) => b.snorkelingQuality - a.snorkelingQuality || b.rating - a.rating,
+  );
   if (sortedBySnorkel[0].snorkelingQuality !== sortedBySnorkel[sortedBySnorkel.length - 1].snorkelingQuality) {
     const best = sortedBySnorkel[0];
     highlights.push({
@@ -216,7 +249,7 @@ export const buildComparisonHighlights = (resorts: Resort[]): ComparisonPriority
     });
   }
 
-  const sortedByPrice = [...resorts].sort((a, b) => a.price - b.price);
+  const sortedByPrice = [...resorts].sort((a, b) => a.price - b.price || a.travelCost - b.travelCost);
   if (sortedByPrice[0].price !== sortedByPrice[sortedByPrice.length - 1].price) {
     const lowest = sortedByPrice[0];
     const highest = sortedByPrice[sortedByPrice.length - 1];

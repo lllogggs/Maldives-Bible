@@ -19,6 +19,7 @@ import {
   REFERENCE_EXCHANGE_RATE_KRW,
   formatKrwApprox,
   formatUsd,
+  getProxiedImageUrl,
   getTransferPathInfo,
 } from '../utils/resortInsights';
 
@@ -81,6 +82,7 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
 }) => {
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [proxiedImageUrls, setProxiedImageUrls] = useState<Set<string>>(new Set());
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
   const [touchStart, setTouchStart] = useState(0);
   const [touchEnd, setTouchEnd] = useState(0);
@@ -107,14 +109,29 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
   const canDeleteImages = Boolean(isImageEditMode && onDeleteImage && actualImages.length > 0);
   const quoteHref = `/quote-comparison/?resorts=${encodeURIComponent(resort.name)}`;
 
-  const markImageAsFailed = useCallback((url: string) => {
+  const resolveImageSrc = useCallback(
+    (rawUrl: string) => (proxiedImageUrls.has(rawUrl) ? (getProxiedImageUrl(rawUrl) ?? rawUrl) : rawUrl),
+    [proxiedImageUrls],
+  );
+
+  const handleImageError = useCallback((url: string) => {
+    const proxied = getProxiedImageUrl(url);
+    if (proxied && !proxiedImageUrls.has(url)) {
+      setProxiedImageUrls(prev => {
+        if (prev.has(url)) return prev;
+        const next = new Set(prev);
+        next.add(url);
+        return next;
+      });
+      return;
+    }
     setFailedImageUrls(prev => {
       if (prev.has(url)) return prev;
       const next = new Set(prev);
       next.add(url);
       return next;
     });
-  }, []);
+  }, [proxiedImageUrls]);
 
   const openGallery = (index: number) => {
     if (!displayedImages[index]) return;
@@ -159,6 +176,7 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
   );
 
   useEffect(() => {
+    setProxiedImageUrls(new Set());
     setFailedImageUrls(new Set());
     setSelectedImageIndex(0);
     setIsGalleryOpen(false);
@@ -225,7 +243,7 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
             }`}>
               <div className={`${displayedImages.length <= 2 ? 'col-span-1 row-span-1' : 'col-span-2 row-span-2'} group relative overflow-hidden`}>
                 <button type="button" onClick={() => handleGalleryOpen(0)} className="h-full w-full" aria-label={`${resort.name} 대표 사진 크게 보기`}>
-                  <img src={displayedImages[0].url} alt={resort.name} decoding="async" onError={() => markImageAsFailed(displayedImages[0].url)} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+                  <img src={resolveImageSrc(displayedImages[0].url)} alt={resort.name} decoding="async" referrerPolicy="no-referrer" onError={() => handleImageError(displayedImages[0].url)} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
                 </button>
                 {canDeleteImages && (
                   <button type="button" onClick={requestImageDelete(0)} className="absolute right-3 top-3 rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white">삭제</button>
@@ -234,7 +252,7 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
               {gridImages.map((img, idx) => (
                 <div key={`${img.originalIndex}-${img.url}`} className="group relative overflow-hidden">
                   <button type="button" onClick={() => handleGalleryOpen(idx + 1)} className="h-full w-full" aria-label={`${resort.name} 사진 ${idx + 2} 크게 보기`}>
-                    <img src={img.url} alt={`${resort.name} 사진 ${idx + 2}`} loading="lazy" decoding="async" onError={() => markImageAsFailed(img.url)} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+                    <img src={resolveImageSrc(img.url)} alt={`${resort.name} 사진 ${idx + 2}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => handleImageError(img.url)} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
                   </button>
                   {idx === gridImages.length - 1 && displayedImages.length > 5 && (
                     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-white">
@@ -248,7 +266,7 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
 
             <div className="relative h-60 w-full overflow-hidden sm:h-72 md:hidden">
               <button type="button" onClick={() => handleGalleryOpen(safeSelectedImageIndex)} className="h-full w-full" aria-label={`${resort.name} 사진 크게 보기`}>
-                <img src={selectedImage.url} alt={`${resort.name} 사진 ${safeSelectedImageIndex + 1}`} decoding="async" onError={() => markImageAsFailed(selectedImage.url)} className="h-full w-full object-cover" />
+                <img src={resolveImageSrc(selectedImage.url)} alt={`${resort.name} 사진 ${safeSelectedImageIndex + 1}`} decoding="async" referrerPolicy="no-referrer" onError={() => handleImageError(selectedImage.url)} className="h-full w-full object-cover" />
               </button>
               {displayedImages.length > 1 && (
                 <>
@@ -301,39 +319,47 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
         </div>
       </div>
 
-      {/* Cost & Transfer Summary Strip */}
-      <section className="my-6 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-gray-200 p-4">
-          <p className="text-xs text-gray-500">공항 이동</p>
-          <p className="mt-1 text-base font-bold text-gray-900">{transfer.modeLabel} 약 {transfer.minutes}분</p>
-          <p className="mt-1 text-xs text-gray-500">{transfer.waitCaution}</p>
+      {/* Compact Cost & Transfer Summary Strip */}
+      <section className="my-5 space-y-2">
+        <div className="grid grid-cols-3 divide-x divide-gray-200 rounded-xl border border-gray-200 bg-white">
+          <div className="px-2.5 py-3 sm:px-4 sm:py-3.5">
+            <p className="text-[11px] font-medium text-gray-500 sm:text-xs">공항 이동</p>
+            <p className="mt-0.5 text-sm font-bold text-gray-900 sm:text-base">
+              {transfer.modeLabel} {transfer.minutes}분
+            </p>
+            <p className="mt-0.5 hidden text-xs text-gray-500 sm:block">대기·환승 별도</p>
+          </div>
+
+          <div className="px-2.5 py-3 sm:px-4 sm:py-3.5">
+            <p className="text-[11px] font-medium text-gray-500 sm:text-xs">왕복 이동비</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-gray-900 sm:text-base">
+              {transfer.costPerPerson > 0 ? `1인 ${formatUsd(transfer.costPerPerson)}` : '견적 확인'}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] tabular-nums text-gray-500 sm:text-xs">
+              {transfer.costCouple > 0 ? `2인 ${formatUsd(transfer.costCouple)} · 별도` : '항공권·이동비 별도'}
+            </p>
+          </div>
+
+          <div className="px-2.5 py-3 sm:px-4 sm:py-3.5">
+            <p className="text-[11px] font-medium text-gray-500 sm:text-xs">수중 · 평점</p>
+            <p className="mt-0.5 text-sm font-bold tabular-nums text-gray-900 sm:text-base">
+              {resort.snorkelingQuality}/5 · ★{resort.rating.toFixed(1)}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] text-gray-500 sm:text-xs">
+              {resort.hasKidsClub ? '키즈클럽 있음' : resort.hasPrivatePool ? '개인풀 객실 있음' : '참고 기준'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-xs text-gray-500">
+          <span>
+            {transfer.waitCaution} · 1 USD={REFERENCE_EXCHANGE_RATE_KRW.toLocaleString()}원 참고
+          </span>
           {resort.transportation !== TransportationType.Boat && (
-            <a href="/flight-guide/" className="mt-2 inline-block text-xs font-semibold text-sky-700 underline underline-offset-2">
+            <a href="/flight-guide/" className="shrink-0 font-semibold text-sky-700 underline underline-offset-2 hover:text-sky-900">
               도착 시간별 연결 확인
             </a>
           )}
-        </div>
-
-        <div className="rounded-xl border border-gray-200 p-4">
-          <p className="text-xs text-gray-500">왕복 이동비 (별도)</p>
-          <p className="mt-1 text-base font-bold tabular-nums text-gray-900">
-            {transfer.costPerPerson > 0 ? `1인 ${formatUsd(transfer.costPerPerson)}` : '견적 시 확인'}
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            {transfer.costCouple > 0
-              ? `성인 2인 ${formatUsd(transfer.costCouple)} (${formatKrwApprox(transfer.costCouple)}) · 항공권 별도`
-              : '항공권 및 이동비는 여행사 견적에 포함 확인'}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-gray-200 p-4">
-          <p className="text-xs text-gray-500">바다 · 평점</p>
-          <p className="mt-1 text-base font-bold tabular-nums text-gray-900">
-            수중환경 {resort.snorkelingQuality}/5 · 평점 {resort.rating.toFixed(1)}
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            1 USD = {REFERENCE_EXCHANGE_RATE_KRW.toLocaleString()}원 참고 · 개인풀 객실·인원별 견적 상이
-          </p>
         </div>
       </section>
 
@@ -394,37 +420,42 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
               type="button"
               onClick={() => onToggleShortlist(resort.id)}
               disabled={!canShortlist}
-              className={`inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold transition-colors disabled:bg-gray-200 disabled:text-gray-400 sm:flex-none sm:px-5 ${
+              className={`inline-flex h-11 items-center justify-center gap-1 rounded-xl px-3 text-xs font-bold transition-colors disabled:bg-gray-200 disabled:text-gray-400 sm:px-4 sm:text-sm ${
+                shortlistCount >= 2 ? 'shrink-0' : 'flex-1 sm:flex-none'
+              } ${
                 isShortlisted
                   ? 'border border-gray-900 bg-white text-gray-900 hover:bg-gray-50'
                   : 'bg-gray-900 text-white hover:bg-black'
               }`}
             >
-              {isShortlisted && <CheckCircleIcon className="h-4 w-4" />}
-              {isShortlisted ? '비교함에서 빼기' : '+ 비교함 담기'}
+              {isShortlisted && <CheckCircleIcon className="h-4 w-4 shrink-0" />}
+              <span className="sm:hidden">{isShortlisted ? '담김' : '+ 비교'}</span>
+              <span className="hidden sm:inline">{isShortlisted ? '비교함에서 빼기' : '+ 비교함 담기'}</span>
             </button>
 
-            {shortlistCount >= 2 ? (
+            {shortlistCount >= 2 && (
               <button
                 type="button"
                 onClick={onOpenCompare}
-                className="inline-flex h-11 flex-1 items-center justify-center rounded-xl bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800 sm:flex-none sm:px-5"
+                className="inline-flex h-11 flex-1 items-center justify-center whitespace-nowrap rounded-xl bg-sky-700 px-3 text-xs font-bold text-white hover:bg-sky-800 sm:flex-none sm:px-4 sm:text-sm"
               >
                 비교하기 ({shortlistCount})
               </button>
-            ) : (
-              <a
-                href={quoteHref}
-                onClick={() => trackEvent('quote_cta_click', {
-                  cta_placement: 'resort_detail_sticky',
-                  resort_id: resort.id,
-                  resort_name: resort.name,
-                })}
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-300 bg-white px-4 text-sm font-bold text-gray-900 hover:border-gray-900"
-              >
-                견적 요청
-              </a>
             )}
+
+            <a
+              href={quoteHref}
+              onClick={() => trackEvent('quote_cta_click', {
+                cta_placement: 'resort_detail_sticky',
+                resort_id: resort.id,
+                resort_name: resort.name,
+              })}
+              className={`inline-flex h-11 items-center justify-center whitespace-nowrap rounded-xl border border-gray-300 bg-white px-3.5 text-xs font-bold text-gray-900 hover:border-gray-900 sm:px-4 sm:text-sm ${
+                shortlistCount >= 2 ? 'flex-1 sm:flex-none' : 'shrink-0'
+              }`}
+            >
+              견적 요청
+            </a>
           </div>
         </div>
       </div>
@@ -450,7 +481,7 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
               <button type="button" onClick={goToNext} aria-label="다음 사진" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/15 p-3 text-white hover:bg-white/25"><ChevronRightIcon /></button>
             </>
           )}
-          <img src={selectedImage.url} alt={`${resort.name} 사진 ${safeSelectedImageIndex + 1}`} onClick={e => e.stopPropagation()} className="max-h-[85vh] max-w-full rounded-lg object-contain" />
+          <img src={resolveImageSrc(selectedImage.url)} alt={`${resort.name} 사진 ${safeSelectedImageIndex + 1}`} referrerPolicy="no-referrer" onClick={e => e.stopPropagation()} className="max-h-[85vh] max-w-full rounded-lg object-contain" />
           <span className="pointer-events-none absolute bottom-5 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">
             {safeSelectedImageIndex + 1} / {displayedImages.length}
           </span>

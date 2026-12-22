@@ -9,6 +9,7 @@ import {
   formatKrwApprox,
   formatUsd,
   getEvidenceMeta,
+  getProxiedImageUrl,
   getResortSlug,
   getTransferPathInfo,
 } from '../utils/resortInsights';
@@ -33,6 +34,7 @@ const ResortCard: React.FC<ResortCardProps> = ({
   imagePriority = false,
 }) => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [proxiedImageUrls, setProxiedImageUrls] = useState<Set<string>>(new Set());
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
   const [touchStart, setTouchStart] = useState(0);
   const [touchEnd, setTouchEnd] = useState(0);
@@ -50,6 +52,9 @@ const ResortCard: React.FC<ResortCardProps> = ({
   const hasDisplayImages = imageCount > 0;
   const safeImageIndex = hasDisplayImages ? Math.min(currentImageIndex, imageCount - 1) : 0;
   const currentImageUrl = hasDisplayImages ? imageUrls[safeImageIndex] : null;
+  const currentImageSrc = currentImageUrl
+    ? (proxiedImageUrls.has(currentImageUrl) ? (getProxiedImageUrl(currentImageUrl) ?? currentImageUrl) : currentImageUrl)
+    : null;
 
   const evidence = getEvidenceMeta(resort.reviewSummary);
   const transfer = getTransferPathInfo(resort);
@@ -104,6 +109,15 @@ const ResortCard: React.FC<ResortCardProps> = ({
 
   const handleImageError = () => {
     if (!currentImageUrl) return;
+    const proxied = getProxiedImageUrl(currentImageUrl);
+    if (proxied && !proxiedImageUrls.has(currentImageUrl)) {
+      setProxiedImageUrls(prev => {
+        const next = new Set(prev);
+        next.add(currentImageUrl);
+        return next;
+      });
+      return;
+    }
     setFailedImageUrls(prev => {
       const next = new Set(prev);
       next.add(currentImageUrl);
@@ -148,14 +162,15 @@ const ResortCard: React.FC<ResortCardProps> = ({
 
       {/* Stayfolio / Airbnb Borderless 4:3 Photo */}
       <div className="group relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-gray-100">
-        {currentImageUrl ? (
+        {currentImageSrc ? (
           <img
             className="h-full w-full object-cover transition-transform duration-500 group-hover/card:scale-[1.03]"
-            src={currentImageUrl}
+            src={currentImageSrc}
             alt={`${resort.name} 이미지 ${safeImageIndex + 1}`}
             loading={imagePriority ? 'eager' : 'lazy'}
             fetchPriority={imagePriority ? 'high' : 'auto'}
             decoding="async"
+            referrerPolicy="no-referrer"
             onError={handleImageError}
           />
         ) : (

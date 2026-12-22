@@ -41,10 +41,25 @@ const copyToClipboard = async (value: string): Promise<boolean> => {
 const fieldClassName =
   'mt-1 h-11 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 focus:border-gray-900 focus:outline-none';
 
+type DateMode = 'undecided' | 'month' | 'exact';
+
+const buildUpcomingMonthOptions = (count = 18): string[] => {
+  const now = new Date();
+  const baseYear = now.getFullYear();
+  const baseMonth = now.getMonth();
+  return Array.from({ length: count }, (_, idx) => {
+    const date = new Date(baseYear, baseMonth + idx, 1);
+    return `${date.getFullYear()}년 ${date.getMonth() + 1}월`;
+  });
+};
+
 const QuoteRequestTemplate: React.FC<QuoteRequestTemplateProps> = ({
   defaultCandidates = '',
   defaultCriteriaNote = '',
 }) => {
+  const monthOptions = useMemo(() => buildUpcomingMonthOptions(18), []);
+  const [dateMode, setDateMode] = useState<DateMode>('undecided');
+  const [travelMonth, setTravelMonth] = useState(() => monthOptions[1] ?? monthOptions[0] ?? '');
   const [travelDate, setTravelDate] = useState('');
   const [nights, setNights] = useState('4');
   const [adults, setAdults] = useState('2');
@@ -54,6 +69,13 @@ const QuoteRequestTemplate: React.FC<QuoteRequestTemplateProps> = ({
   const [candidates, setCandidates] = useState(() => getInitialParam('resorts') || defaultCandidates);
   const [criteriaNote, setCriteriaNote] = useState(() => getInitialParam('criteria', 180) || defaultCriteriaNote);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  const travelScheduleText =
+    dateMode === 'undecided'
+      ? '미정'
+      : dateMode === 'month'
+        ? `${travelMonth} 예정`
+        : travelDate || '미정';
 
   useEffect(() => {
     const fromUrl = getInitialParam('resorts');
@@ -69,7 +91,7 @@ const QuoteRequestTemplate: React.FC<QuoteRequestTemplateProps> = ({
     '안녕하세요. 아래 조건으로 몰디브 리조트 견적 부탁드립니다.',
     '',
     '● 몰디브바이블 견적 요청',
-    `- 출발 예정일: ${travelDate || '미정'}`,
+    `- 출발 예정: ${travelScheduleText}`,
     `- 숙박: ${nights || '4'}박`,
     `- 인원: 성인 ${adults || '2'}명${Number(children) > 0 ? `, 아동 ${children}명` : ''}`,
     `- 객실: ${roomType}`,
@@ -78,13 +100,13 @@ const QuoteRequestTemplate: React.FC<QuoteRequestTemplateProps> = ({
     ...(criteriaNote.trim() ? [`- 추가 요청: ${criteriaNote.trim()}`] : []),
     '',
     '세금, 공항 왕복 이동비, 객실·식사 포함 범위, 특전, 취소 조건까지 포함해 총액으로 안내 부탁드립니다.',
-  ].join('\n'), [adults, candidates, children, criteriaNote, mealPlan, nights, roomType, travelDate]);
+  ].join('\n'), [adults, candidates, children, criteriaNote, mealPlan, nights, roomType, travelScheduleText]);
 
   const handleCopy = async () => {
     const copied = await copyToClipboard(requestText);
     setCopyStatus(copied ? 'copied' : 'failed');
     trackEvent(copied ? 'quote_template_copy' : 'quote_template_copy_error', {
-      travel_date_entered: Boolean(travelDate),
+      travel_date_entered: dateMode !== 'undecided' && travelScheduleText !== '미정',
       candidate_resorts_entered: Boolean(candidates.trim()),
       nights: Number(nights) || 0,
       adults: Number(adults) || 0,
@@ -94,20 +116,71 @@ const QuoteRequestTemplate: React.FC<QuoteRequestTemplateProps> = ({
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6" aria-labelledby="quote-template-title">
-      <div className="max-w-2xl">
-        <h2 id="quote-template-title" className="font-brand-heading text-lg text-gray-900">
-          같은 조건의 견적 요청문 만들기
-        </h2>
-        <p className="mt-1 text-sm text-gray-500">
-          조건을 한 번만 입력해 복사한 뒤 여행사 2~3곳에 동일하게 보내 총액을 비교하세요.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="max-w-2xl">
+          <h2 id="quote-template-title" className="font-brand-heading text-lg text-gray-900">
+            같은 조건의 견적 요청문 만들기
+          </h2>
+          <p className="mt-1 text-sm text-gray-500">
+            조건을 한 번만 입력해 복사한 뒤 여행사 2~3곳에 동일하게 보내 총액을 비교하세요.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-bold text-white hover:bg-black sm:text-sm"
+        >
+          {copyStatus === 'copied' && <CheckCircleIcon className="h-4 w-4" />}
+          {copyStatus === 'copied' ? '복사됨' : '바로 복사'}
+        </button>
       </div>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-xs font-semibold text-gray-700 sm:text-sm">
-          출발 예정일
-          <input type="date" value={travelDate} onInput={event => setTravelDate(event.currentTarget.value)} className={fieldClassName} />
-        </label>
+        <div className="text-xs font-semibold text-gray-700 sm:text-sm">
+          <span>출발 시기</span>
+          <div className="mt-1 grid grid-cols-3 gap-1 rounded-lg bg-gray-100 p-1">
+            {([
+              ['undecided', '시기 미정'],
+              ['month', '월 선택'],
+              ['exact', '날짜 지정'],
+            ] as const).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setDateMode(mode)}
+                aria-pressed={dateMode === mode}
+                className={`h-9 rounded-md text-xs font-semibold transition-colors ${
+                  dateMode === mode
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {dateMode === 'month' && (
+            <select
+              aria-label="출발 예정 월"
+              value={travelMonth}
+              onChange={event => setTravelMonth(event.target.value)}
+              className="mt-2 h-11 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
+            >
+              {monthOptions.map(option => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
+          )}
+          {dateMode === 'exact' && (
+            <input
+              type="date"
+              aria-label="출발 예정일"
+              value={travelDate}
+              onChange={event => setTravelDate(event.target.value)}
+              className="mt-2 h-11 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 focus:border-gray-900 focus:outline-none"
+            />
+          )}
+        </div>
         <label className="text-xs font-semibold text-gray-700 sm:text-sm">
           숙박일수
           <select value={nights} onChange={event => setNights(event.target.value)} className={fieldClassName}>

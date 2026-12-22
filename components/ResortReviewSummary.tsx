@@ -85,6 +85,10 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
     source => source && typeof source.title === 'string' && source.title.trim() && isSafeSourceUrl(source.url)
   );
   const reviewedAt = formatDate(activeSummary?.reviewedAt);
+  const isSparseSummary = pros.length + cons.length <= 2;
+  const inlineSources = isSparseSummary ? sources.slice(0, 2) : [];
+  const collapsedSources = isSparseSummary ? sources.slice(2) : sources;
+  const hasTwoColumns = pros.length > 0 && cons.length > 0;
 
   return (
     <section className="mb-8 border-t border-gray-200 pt-7" aria-labelledby={`review-summary-title-${resortId}`}>
@@ -101,7 +105,7 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
       </div>
 
       {hasReviewPoints ? (
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className={`mt-4 grid gap-4 ${hasTwoColumns ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
           {pros.length > 0 && (
             <div className="rounded-xl bg-gray-50 p-4">
               <h3 className="text-sm font-bold text-gray-900">좋았던 점</h3>
@@ -131,7 +135,7 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
           )}
 
           {neutral.length > 0 && (
-            <div className="rounded-xl bg-gray-50 p-4 md:col-span-2">
+            <div className={`rounded-xl bg-gray-50 p-4 ${hasTwoColumns ? 'md:col-span-2' : ''}`}>
               <h3 className="text-sm font-bold text-gray-900">기타 참고</h3>
               <ul className="mt-2 space-y-1.5 text-sm leading-6 text-gray-600">
                 {neutral.map((point, index) => (
@@ -147,13 +151,45 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
         </p>
       )}
 
-      {sources.length > 0 && (
+      {inlineSources.length > 0 && (
+        <div className="mt-4">
+          <p className="text-xs font-semibold text-gray-500">참고한 블로그 후기 원문</p>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+            {inlineSources.map((source, index) => {
+              const publishedAt = formatDate(source.publishedAt);
+              return (
+                <li key={`inline-${source.url}-${index}`} className="rounded-lg border border-gray-200 px-3.5 py-2.5 transition-colors hover:border-gray-900">
+                  <a
+                    href={source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="line-clamp-1 text-sm font-semibold text-gray-900 hover:underline"
+                  >
+                    {source.title}
+                  </a>
+                  {(source.blogName || publishedAt) && (
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      {source.blogName}
+                      {source.blogName && publishedAt ? ' · ' : ''}
+                      {publishedAt}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {collapsedSources.length > 0 && (
         <details className="mt-4">
           <summary className="cursor-pointer text-xs font-semibold text-gray-600 underline underline-offset-4 hover:text-gray-900">
-            참고한 후기 원문 {sources.length}건 보기
+            {inlineSources.length > 0
+              ? `후기 원문 ${collapsedSources.length}건 더 보기`
+              : `참고한 후기 원문 ${collapsedSources.length}건 보기`}
           </summary>
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-            {sources.map((source, index) => {
+            {collapsedSources.map((source, index) => {
               const publishedAt = formatDate(source.publishedAt);
               return (
                 <li key={`${source.url}-${index}`} className="rounded-lg border border-gray-200 px-3.5 py-2.5">

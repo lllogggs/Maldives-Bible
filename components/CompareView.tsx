@@ -16,6 +16,7 @@ import {
   formatKrwApprox,
   formatUsd,
   getEvidenceMeta,
+  getProxiedImageUrl,
 } from '../utils/resortInsights';
 
 interface CompareViewProps {
@@ -36,6 +37,44 @@ const BooleanBadge: React.FC<{ value: boolean }> = ({ value }) => (
     {value ? '있음' : '없음'}
   </span>
 );
+
+const CompareThumb: React.FC<{ resort: Resort }> = ({ resort }) => {
+  const [proxiedUrls, setProxiedUrls] = useState<Set<string>>(new Set());
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(new Set());
+  const validUrls = (Array.isArray(resort.imageUrls) ? resort.imageUrls : []).filter(
+    url => typeof url === 'string' && url.trim().length > 0 && !failedUrls.has(url),
+  );
+  const rawSrc = validUrls[0];
+  if (!rawSrc) return null;
+  const src = proxiedUrls.has(rawSrc) ? (getProxiedImageUrl(rawSrc) ?? rawSrc) : rawSrc;
+
+  return (
+    <img
+      src={src}
+      alt={resort.name}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => {
+        const proxied = getProxiedImageUrl(rawSrc);
+        if (proxied && !proxiedUrls.has(rawSrc)) {
+          setProxiedUrls(prev => {
+            const next = new Set(prev);
+            next.add(rawSrc);
+            return next;
+          });
+          return;
+        }
+        setFailedUrls(prev => {
+          const next = new Set(prev);
+          next.add(rawSrc);
+          return next;
+        });
+      }}
+      className="mt-2 hidden h-28 w-full rounded-lg object-cover sm:block"
+    />
+  );
+};
 
 type CompareRow = {
   id: string;
@@ -234,8 +273,11 @@ const CompareView: React.FC<CompareViewProps> = ({
 
   const handleSelectThirdOnMobile = (index: number) => {
     setMobilePairIndices(([first, second]) => {
-      if (index === first || index === second) return [first, second];
-      return [first, index];
+      if (index === first || index === second) {
+        return [first, second];
+      }
+      // Rotate FIFO so user can compare any pair (0+1 -> 1+2 -> 2+0) in 1 tap.
+      return [second, index];
     });
   };
 
@@ -246,9 +288,9 @@ const CompareView: React.FC<CompareViewProps> = ({
       : `minmax(150px, 185px) repeat(${targetResorts.length}, minmax(0, 1fr))`;
 
     return (
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <div className="rounded-xl border border-gray-200 bg-white">
         <div
-          className="grid border-b border-gray-200 bg-gray-50"
+          className="sticky top-[85px] z-20 grid rounded-t-xl border-b border-gray-200 bg-gray-50/95 shadow-[0_2px_8px_rgba(0,0,0,0.04)] backdrop-blur md:top-16"
           style={{ gridTemplateColumns: gridTemplate }}
         >
           <div className="flex items-end p-3 text-xs font-semibold text-gray-500">항목</div>
@@ -271,14 +313,7 @@ const CompareView: React.FC<CompareViewProps> = ({
                   </button>
                 )}
               </div>
-              {resort.imageUrls[0] && (
-                <img
-                  src={resort.imageUrls[0]}
-                  alt={resort.name}
-                  loading="lazy"
-                  className="mt-2 hidden h-28 w-full rounded-lg object-cover sm:block"
-                />
-              )}
+              <CompareThumb resort={resort} />
               <button
                 type="button"
                 onClick={() => onViewDetail(resort.id)}
@@ -397,7 +432,15 @@ const CompareView: React.FC<CompareViewProps> = ({
         <p className="mt-1.5 text-sm leading-6 text-gray-600">{summaryLine}</p>
 
         {highlights.length > 0 && (
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div
+            className={`mt-4 grid gap-3 ${
+              highlights.length === 1
+                ? 'grid-cols-1'
+                : highlights.length === 2
+                  ? 'sm:grid-cols-2'
+                  : 'sm:grid-cols-3'
+            }`}
+          >
             {highlights.map(item => (
               <div key={item.id} className="rounded-xl border border-gray-200 p-3.5">
                 <p className="text-xs font-semibold text-sky-700">{item.label}</p>
@@ -412,7 +455,9 @@ const CompareView: React.FC<CompareViewProps> = ({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {resorts.length === 3 && (
           <div className="md:hidden">
-            <p className="text-xs font-semibold text-gray-500">모바일 2곳 비교 · 다른 후보로 교체</p>
+            <p className="text-xs font-semibold text-gray-500">
+              비교할 2곳 선택 · 다른 리조트를 누르면 순서대로 교체됩니다
+            </p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {resorts.map((resort, idx) => {
                 const isShown = mobilePairIndices.includes(idx);
@@ -422,13 +467,14 @@ const CompareView: React.FC<CompareViewProps> = ({
                     type="button"
                     onClick={() => handleSelectThirdOnMobile(idx)}
                     aria-pressed={isShown}
-                    className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold ${
+                    className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-semibold transition-colors ${
                       isShown
                         ? 'border-gray-900 bg-gray-900 text-white'
-                        : 'border-gray-200 bg-white text-gray-700'
+                        : 'border-gray-200 bg-white text-gray-700 hover:border-gray-900'
                     }`}
                   >
-                    {resort.name}
+                    <span>{isShown ? '✓' : '+'}</span>
+                    <span>{resort.name}</span>
                   </button>
                 );
               })}

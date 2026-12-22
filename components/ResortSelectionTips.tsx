@@ -16,6 +16,7 @@ import {
 import {
   formatKrwApprox,
   formatUsd,
+  getProxiedImageUrl,
   isFamilyFriendlyResort,
 } from '../utils/resortInsights';
 import { getTransportationLabel } from './transportationLabels';
@@ -106,13 +107,15 @@ const startSteps = [
 ];
 
 const ResortThumb: React.FC<{ resort: Resort }> = ({ resort }) => {
+  const [proxiedUrls, setProxiedUrls] = useState<Set<string>>(new Set());
   const [failedUrls, setFailedUrls] = useState<Set<string>>(new Set());
   const validUrls = (Array.isArray(resort.imageUrls) ? resort.imageUrls : []).filter(
     url => typeof url === 'string' && url.trim().length > 0 && !failedUrls.has(url),
   );
-  const src = validUrls[0];
+  const rawSrc = validUrls[0];
+  const src = rawSrc && proxiedUrls.has(rawSrc) ? (getProxiedImageUrl(rawSrc) ?? rawSrc) : rawSrc;
 
-  if (!src) {
+  if (!src || !rawSrc) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-gray-100 px-3 text-center text-xs font-semibold text-gray-400">
         {resort.name}
@@ -126,13 +129,23 @@ const ResortThumb: React.FC<{ resort: Resort }> = ({ resort }) => {
       alt={resort.name}
       loading="lazy"
       decoding="async"
-      onError={() =>
+      referrerPolicy="no-referrer"
+      onError={() => {
+        const proxied = getProxiedImageUrl(rawSrc);
+        if (proxied && !proxiedUrls.has(rawSrc)) {
+          setProxiedUrls(prev => {
+            const next = new Set(prev);
+            next.add(rawSrc);
+            return next;
+          });
+          return;
+        }
         setFailedUrls(prev => {
           const next = new Set(prev);
-          next.add(src);
+          next.add(rawSrc);
           return next;
-        })
-      }
+        });
+      }}
       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
     />
   );
@@ -231,7 +244,7 @@ const ResortSelectionTips: React.FC<ResortSelectionTipsProps> = ({
           width={1200}
           height={630}
           fetchPriority="high"
-          className="h-[340px] w-full object-cover opacity-75 sm:h-[400px]"
+          className="h-[296px] w-full object-cover opacity-75 sm:h-[380px]"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/35 to-black/15" />
 
@@ -260,7 +273,7 @@ const ResortSelectionTips: React.FC<ResortSelectionTipsProps> = ({
                     type="text"
                     value={quickSearch}
                     onChange={event => setQuickSearch(event.target.value)}
-                    placeholder="리조트명, 브랜드, 아톨 검색 (예: 아야다, 시얌 월드)"
+                    placeholder="리조트명 또는 아톨 검색"
                     className="h-12 w-full rounded-xl bg-white pl-10 pr-4 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-white/80"
                   />
                 </div>
@@ -289,15 +302,15 @@ const ResortSelectionTips: React.FC<ResortSelectionTipsProps> = ({
 
       {isHome ? (
         <>
-          {/* Direct 1-tap Traveler Filters (No forced wizard!) */}
+          {/* Direct 1-tap Traveler Filters (Single scrollable row on mobile) */}
           <section aria-label="조건별 바로가기">
-            <div className="flex flex-wrap gap-2">
+            <div className="-mx-4 flex flex-nowrap gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
               {QUICK_PRESETS.map(item => (
                 <button
                   key={item.label}
                   type="button"
                   onClick={() => onShowResorts(item.preset)}
-                  className="inline-flex min-h-10 items-center rounded-full border border-gray-200 bg-white px-4 text-xs font-semibold text-gray-800 transition-colors hover:border-gray-900 hover:bg-gray-900 hover:text-white sm:text-sm"
+                  className="inline-flex h-10 shrink-0 whitespace-nowrap items-center rounded-full border border-gray-200 bg-white px-4 text-xs font-semibold text-gray-800 transition-colors hover:border-gray-900 hover:bg-gray-900 hover:text-white sm:text-sm"
                 >
                   {item.label}
                 </button>
@@ -305,7 +318,7 @@ const ResortSelectionTips: React.FC<ResortSelectionTipsProps> = ({
               <button
                 type="button"
                 onClick={() => onShowResorts()}
-                className="inline-flex min-h-10 items-center gap-1 rounded-full bg-gray-100 px-4 text-xs font-bold text-gray-900 hover:bg-gray-200 sm:text-sm"
+                className="inline-flex h-10 shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-gray-100 px-4 text-xs font-bold text-gray-900 hover:bg-gray-200 sm:text-sm"
               >
                 전체 171곳 보기
                 <ChevronRightIcon className="h-3.5 w-3.5" />

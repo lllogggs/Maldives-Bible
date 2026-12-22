@@ -2787,6 +2787,7 @@ const App: React.FC = () => {
         onLogoClick={handleLogoClick}
         isHome={currentView === 'tips' && activeSeoPageKey === 'home'}
         shortlistCount={compareList.length}
+        hideShortlistBadge={shouldShowCompareTray || isCompareViewVisible || Boolean(selectedResortId && compareList.length >= 2)}
         onOpenShortlist={handleOpenShortlistFromHeader}
         currentPath={activeNavigationPath}
         currentView={currentView}
