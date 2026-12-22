@@ -63,8 +63,6 @@ const ResortCard: React.FC<ResortCardProps> = ({
     }
   }, [hasDisplayImages, imageCount]);
 
-  const minSwipeDistance = 50;
-
   const handlePrevImage = (e: React.SyntheticEvent) => {
     e.stopPropagation();
     if (imageUrls.length < 2) return;
@@ -98,8 +96,8 @@ const ResortCard: React.FC<ResortCardProps> = ({
   const onTouchEnd = (e: React.TouchEvent) => {
     if (!touchStart || !touchEnd) return;
     const distance = touchStart - touchEnd;
-    if (distance > minSwipeDistance) { didSwipeImageRef.current = true; handleNextImage(e); }
-    else if (distance < -minSwipeDistance) { didSwipeImageRef.current = true; handlePrevImage(e); }
+    if (distance > 50) { didSwipeImageRef.current = true; handleNextImage(e); }
+    else if (distance < -50) { didSwipeImageRef.current = true; handlePrevImage(e); }
     setTouchStart(0);
     setTouchEnd(0);
   };
@@ -119,6 +117,12 @@ const ResortCard: React.FC<ResortCardProps> = ({
     resort.hasPrivatePool ? '개인풀' : null,
     resort.hasKidsClub ? '키즈클럽' : resort.hasFamilyRoom ? '패밀리룸' : null,
   ].filter(Boolean);
+
+  const visibleDots = Math.min(imageUrls.length, 5);
+  const activeDotIndex =
+    imageUrls.length <= 5
+      ? safeImageIndex
+      : Math.min(4, Math.floor((safeImageIndex / Math.max(1, imageUrls.length - 1)) * 4));
 
   return (
     <article
@@ -142,7 +146,7 @@ const ResortCard: React.FC<ResortCardProps> = ({
         <span className="sr-only">{resort.name} 상세 보기</span>
       </a>
 
-      {/* Clean Photo (Airbnb / Stayfolio borderless photo) */}
+      {/* Stayfolio / Airbnb Borderless 4:3 Photo */}
       <div className="group relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-gray-100">
         {currentImageUrl ? (
           <img
@@ -160,7 +164,14 @@ const ResortCard: React.FC<ResortCardProps> = ({
           </div>
         )}
 
-        {/* Single Compare Button */}
+        {/* Top-left subtle badge only for notable tag (like Stayfolio) */}
+        {evidence.status === 'sufficient' && (
+          <span className="pointer-events-none absolute left-3 top-3 rounded bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-[2px]">
+            {evidence.shortLabel}
+          </span>
+        )}
+
+        {/* Sleek Top-right Compare Toggle */}
         <div className="absolute right-2.5 top-2.5 z-20">
           <button
             type="button"
@@ -170,24 +181,31 @@ const ResortCard: React.FC<ResortCardProps> = ({
             }}
             disabled={!canShortlist}
             aria-pressed={isShortlisted}
-            className={`inline-flex h-9 touch-manipulation items-center gap-1 rounded-full px-3 text-xs font-bold shadow-sm backdrop-blur-sm transition-colors disabled:cursor-not-allowed disabled:bg-white/75 disabled:text-gray-400 ${
+            aria-label={isShortlisted ? `${resort.name} 비교에서 제거` : `${resort.name} 비교함에 담기`}
+            className={`inline-flex h-8 touch-manipulation items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold backdrop-blur-md transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
               isShortlisted
-                ? 'bg-gray-900 text-white hover:bg-black'
-                : 'bg-white/95 text-gray-900 hover:bg-white'
+                ? 'bg-gray-950 text-white shadow-sm'
+                : 'bg-black/45 text-white hover:bg-black/65'
             }`}
           >
-            {isShortlisted && <CheckCircleIcon className="h-3.5 w-3.5" />}
-            {isShortlisted ? '담김' : '+ 비교'}
+            {isShortlisted ? (
+              <>
+                <CheckCircleIcon className="h-3.5 w-3.5" />
+                <span>담김</span>
+              </>
+            ) : (
+              <span>+ 비교</span>
+            )}
           </button>
         </div>
 
-        {/* Image arrows */}
+        {/* Subtle Carousel Arrows + Stayfolio Bottom Center Dots */}
         {imageUrls.length > 1 && !isImageEditMode && (
           <>
             <button
               type="button"
               onClick={handlePrevImage}
-              className="absolute left-2 top-1/2 z-20 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow sm:inline-flex lg:opacity-0 lg:group-hover:opacity-100"
+              className="absolute left-2.5 top-1/2 z-20 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow-sm transition-opacity hover:bg-white sm:inline-flex lg:opacity-0 lg:group-hover:opacity-100"
               aria-label={`${resort.name} 이전 이미지`}
             >
               <ChevronLeftIcon />
@@ -195,22 +213,29 @@ const ResortCard: React.FC<ResortCardProps> = ({
             <button
               type="button"
               onClick={handleNextImage}
-              className="absolute right-2 top-1/2 z-20 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow sm:inline-flex lg:opacity-0 lg:group-hover:opacity-100"
+              className="absolute right-2.5 top-1/2 z-20 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-gray-900 shadow-sm transition-opacity hover:bg-white sm:inline-flex lg:opacity-0 lg:group-hover:opacity-100"
               aria-label={`${resort.name} 다음 이미지`}
             >
               <ChevronRightIcon />
             </button>
-            <span className="pointer-events-none absolute bottom-2 right-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium tabular-nums text-white">
-              {safeImageIndex + 1}/{imageUrls.length}
-            </span>
+            <div className="pointer-events-none absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5">
+              {Array.from({ length: visibleDots }).map((_, idx) => (
+                <span
+                  key={idx}
+                  className={`rounded-full transition-all ${
+                    idx === activeDotIndex ? 'h-1.5 w-1.5 bg-white shadow-sm' : 'h-1.5 w-1.5 bg-white/55'
+                  }`}
+                />
+              ))}
+            </div>
           </>
         )}
       </div>
 
-      {/* Crisp Editorial Text Below Photo (No noisy cards/boxes) */}
+      {/* Crisp Metadata Below Photo */}
       <div className="flex flex-1 flex-col pt-3">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-brand-heading line-clamp-1 text-[16px] text-gray-900 group-hover/card:underline">
+          <h3 className="font-brand-heading line-clamp-1 text-[15px] text-gray-950 group-hover/card:underline sm:text-[16px]">
             {resort.name}
           </h3>
           <span className="shrink-0 text-xs font-semibold tabular-nums text-gray-800">
@@ -220,22 +245,21 @@ const ResortCard: React.FC<ResortCardProps> = ({
 
         <p className="mt-0.5 truncate text-xs text-gray-500">
           {specItems.join(' · ')}
-          {evidence.shortLabel ? ` · ${evidence.shortLabel}` : ''}
         </p>
 
         {firstPro && (
           <p className="mt-1.5 line-clamp-1 text-xs text-gray-600">
-            “{firstPro}”
+            {firstPro}
           </p>
         )}
 
-        <div className="mt-auto flex items-baseline justify-between gap-2 pt-2.5 tabular-nums">
+        <div className="mt-auto flex items-baseline justify-between gap-2 pt-2 tabular-nums">
           <div>
-            <span className="text-[16px] font-bold text-gray-900">{formatUsd(resort.price)}</span>
+            <span className="text-[15px] font-bold text-gray-950 sm:text-[16px]">{formatUsd(resort.price)}</span>
             <span className="ml-1.5 text-xs text-gray-500">{formatKrwApprox(resort.price)}</span>
           </div>
           <span className="text-[11px] text-gray-400">
-            {transfer.costCouple > 0 ? `이동비 2인 ${formatUsd(transfer.costCouple)} 별도` : '4박 2인 참고'}
+            {transfer.costCouple > 0 ? `이동비 2인 ${formatUsd(transfer.costCouple)}` : '4박 참고가'}
           </span>
         </div>
       </div>

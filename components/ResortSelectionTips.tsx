@@ -105,6 +105,39 @@ const startSteps = [
   },
 ];
 
+const ResortThumb: React.FC<{ resort: Resort }> = ({ resort }) => {
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(new Set());
+  const validUrls = (Array.isArray(resort.imageUrls) ? resort.imageUrls : []).filter(
+    url => typeof url === 'string' && url.trim().length > 0 && !failedUrls.has(url),
+  );
+  const src = validUrls[0];
+
+  if (!src) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-gray-100 px-3 text-center text-xs font-semibold text-gray-400">
+        {resort.name}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt={resort.name}
+      loading="lazy"
+      decoding="async"
+      onError={() =>
+        setFailedUrls(prev => {
+          const next = new Set(prev);
+          next.add(src);
+          return next;
+        })
+      }
+      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+    />
+  );
+};
+
 const ResortSelectionTips: React.FC<ResortSelectionTipsProps> = ({
   onShowResorts,
   onViewResortDetail,
@@ -118,12 +151,12 @@ const ResortSelectionTips: React.FC<ResortSelectionTipsProps> = ({
 
   const featuredCollections = useMemo(() => {
     if (resorts.length === 0) return [];
-    const withImages = resorts.filter(r => r.imageUrls.length > 0);
-    const pool = withImages.length >= 12 ? withImages : resorts;
+    const withImages = resorts.filter(r => r.imageUrls.length >= 2);
+    const pool = withImages.length >= 12 ? withImages : resorts.filter(r => r.imageUrls.length > 0);
 
     const boatTop = [...pool]
       .filter(r => r.transportation === TransportationType.Boat)
-      .sort((a, b) => a.travelTime - b.travelTime || b.rating - a.rating)
+      .sort((a, b) => (b.reviewSummary?.sourceCount ?? 0) - (a.reviewSummary?.sourceCount ?? 0) || a.travelTime - b.travelTime)
       .slice(0, 4);
 
     const familyTop = [...pool]
@@ -308,18 +341,7 @@ const ResortSelectionTips: React.FC<ResortSelectionTipsProps> = ({
                     className="group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
                   >
                     <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-gray-100">
-                      {resort.imageUrls[0] ? (
-                        <img
-                          src={resort.imageUrls[0]}
-                          alt={resort.name}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-xs font-semibold text-gray-400">
-                          {resort.name}
-                        </div>
-                      )}
+                      <ResortThumb resort={resort} />
                     </div>
                     <div className="mt-2.5">
                       <div className="flex items-baseline justify-between gap-2">

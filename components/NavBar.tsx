@@ -41,16 +41,16 @@ const NavBar: React.FC<NavBarProps> = ({ currentPath, currentView, onViewChange 
   };
 
   return (
-    <nav className="mb-6 border-b border-gray-200" aria-label="몰디브 바이블 주요 메뉴">
-      <div className="grid grid-cols-4 sm:flex sm:gap-8">
+    <nav aria-label="몰디브 바이블 주요 메뉴" className="w-full md:w-auto">
+      <div className="grid grid-cols-4 md:flex md:items-center md:gap-7">
         {NAV_ITEMS.map((item) => {
           const isActive =
             currentPath === item.href ||
             (currentPath.length === 0 && currentView === item.view);
-          const itemClassName = `flex min-h-11 items-center justify-center whitespace-nowrap border-b-2 px-1 text-[13px] font-semibold transition-colors sm:min-h-12 sm:px-0 sm:text-[15px] ${
+          const itemClassName = `relative flex h-10 items-center justify-center whitespace-nowrap text-[13px] font-semibold tracking-tight transition-colors md:h-16 md:text-[14px] ${
             isActive
-              ? 'cursor-default border-gray-900 text-gray-900'
-              : 'border-transparent text-gray-500 hover:text-gray-900'
+              ? 'cursor-default text-gray-950 after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:bg-gray-950 md:after:inset-x-0'
+              : 'text-gray-500 hover:text-gray-950'
           }`;
 
           if (isActive) {

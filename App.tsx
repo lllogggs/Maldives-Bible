@@ -6,7 +6,6 @@ import ResortGrid, { type RelaxSuggestion } from './components/ResortGrid';
 import ResortDetail from './components/ResortDetail';
 import CompareTray from './components/CompareTray';
 import CompareView from './components/CompareView';
-import NavBar from './components/NavBar';
 import ResortSelectionTips, { type GuidedExplorePreset } from './components/ResortSelectionTips';
 import TravelAgencies from './components/TravelAgencies';
 import FlightInfo from './components/FlightInfo';
@@ -2789,13 +2788,11 @@ const App: React.FC = () => {
         isHome={currentView === 'tips' && activeSeoPageKey === 'home'}
         shortlistCount={compareList.length}
         onOpenShortlist={handleOpenShortlistFromHeader}
+        currentPath={activeNavigationPath}
+        currentView={currentView}
+        onViewChange={handleViewChange}
       />
       <main className="mx-auto max-w-[1280px] px-4 py-5 sm:px-6 lg:px-8">
-        <NavBar
-          currentPath={activeNavigationPath}
-          currentView={currentView}
-          onViewChange={handleViewChange}
-        />
 
         {currentView === 'tips' && (
           <ResortSelectionTips
@@ -2851,14 +2848,7 @@ const App: React.FC = () => {
               />
             ) : (
               <div className="space-y-5">
-                <header className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                  <h1 className="font-brand-heading text-2xl text-gray-900 sm:text-3xl">
-                    몰디브 리조트 비교
-                  </h1>
-                  <p className="text-xs text-gray-500 sm:text-sm">
-                    최대 3곳을 비교함에 담아 스펙·후기를 나란히 비교할 수 있습니다.
-                  </p>
-                </header>
+                <h1 className="sr-only">몰디브 리조트 비교</h1>
 
                 <ExploreToolbar
                   filters={filters}

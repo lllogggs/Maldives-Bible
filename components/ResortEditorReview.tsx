@@ -13,38 +13,26 @@ const ResortEditorReview: React.FC<ResortEditorReviewProps> = ({ resortId, revie
 
   return (
     <article
-      className="-mx-2 mb-8 overflow-hidden rounded-[18px] border border-slate-200/90 bg-[#fffdfa] shadow-[0_16px_40px_rgba(15,23,42,0.06)] sm:mx-0"
+      className="mb-8 border-t border-gray-200 pt-7"
       aria-labelledby={headingId}
     >
-      <div
-        aria-hidden="true"
-        className="h-1 bg-gradient-to-r from-teal-700 via-teal-400 to-amber-300"
-      />
-
-      <header className="border-b border-slate-200/80 bg-[radial-gradient(circle_at_top_right,rgba(13,148,136,0.08),transparent_42%)] px-4 py-5 sm:px-8 sm:py-8">
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="h-px w-8 shrink-0 bg-teal-700" />
-          <p className="text-xs font-extrabold tracking-[0.08em] text-teal-800">
-            몰디브 바이블 에디터 리뷰
-          </p>
-        </div>
+      <header>
+        <p className="text-xs font-semibold text-gray-500">에디터 리뷰</p>
         <h2
           id={headingId}
-          className="mt-4 max-w-4xl font-brand-heading text-2xl font-bold leading-[1.3] tracking-[-0.03em] text-slate-950 sm:text-3xl"
+          className="font-brand-heading mt-1.5 max-w-3xl text-xl leading-snug text-gray-900 sm:text-2xl"
         >
           {review.title}
         </h2>
-        <p className="mt-3 max-w-[68ch] text-[15px] font-medium leading-[1.7] text-slate-600 sm:mt-4 sm:text-base sm:leading-7">
+        <p className="mt-2 max-w-[65ch] text-sm leading-6 text-gray-600 sm:text-base sm:leading-7">
           {review.dek}
         </p>
       </header>
 
-      <div className="px-4 py-5 sm:px-8 sm:py-8">
-        <div className="max-w-[58ch] space-y-4 text-base leading-7 text-slate-700 sm:space-y-5 sm:text-[17px] sm:leading-[1.8]">
-          {review.paragraphs.map((paragraph, index) => (
-            <p key={`${resortId}-editor-paragraph-${index}`}>{paragraph}</p>
-          ))}
-        </div>
+      <div className="mt-5 max-w-[62ch] space-y-4 text-sm leading-7 text-gray-800 sm:text-base sm:leading-8">
+        {review.paragraphs.map((paragraph, index) => (
+          <p key={`${resortId}-editor-paragraph-${index}`}>{paragraph}</p>
+        ))}
       </div>
     </article>
   );
