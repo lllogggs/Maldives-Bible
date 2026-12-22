@@ -57,15 +57,19 @@ const NavBar: React.FC<NavBarProps> = ({ currentPath, currentView, onViewChange 
   };
 
   return (
-    <nav className="mb-6 border-b border-slate-200" aria-label="몰디브 바이블 주요 메뉴">
+    <nav
+      className="mb-6 border-b border-[#E5E2DA]"
+      aria-label="몰디브 바이블 주요 메뉴"
+    >
       <div className="grid grid-cols-4 gap-0 sm:flex sm:gap-8">
         {NAV_ITEMS.map((item) => {
-          const isActive = currentPath === item.href ||
+          const isActive =
+            currentPath === item.href ||
             (currentPath.length === 0 && currentView === item.view);
-          const itemClassName = `flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-sm border-b-2 px-0.5 text-center text-[13px] font-semibold transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f8f7] sm:w-auto sm:shrink-0 sm:px-1 sm:text-base ${
+          const itemClassName = `relative flex min-h-11 w-full items-center justify-center whitespace-nowrap border-b-2 px-1 text-center text-[13px] font-semibold tracking-tight transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0A6C74] focus-visible:ring-offset-2 sm:min-h-12 sm:w-auto sm:shrink-0 sm:px-0 sm:text-[15px] ${
             isActive
-              ? 'cursor-default border-teal-600 text-slate-950'
-              : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-900'
+              ? 'cursor-default border-[#0B253A] text-[#0B253A]'
+              : 'border-transparent text-[#607182] hover:border-[#CFC9BC] hover:text-[#0B253A]'
           }`;
 
           if (isActive) {

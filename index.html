@@ -38,6 +38,34 @@
     />
     <meta name="twitter:image" content="https://www.maldivesbible.com/og-image.jpg" />
     <meta name="twitter:image:alt" content="몰디브 라군과 리조트 전경" />
+    <link
+      rel="stylesheet"
+      as="style"
+      crossorigin
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (() => {
+        const host = window.location.hostname.toLowerCase();
+        if (host !== "maldivesbible.com" && host !== "www.maldivesbible.com") {
+          for (const name of ["robots", "googlebot"]) {
+            let meta = document.head.querySelector(`meta[name="${name}"]`);
+            if (!meta) {
+              meta = document.createElement("meta");
+              meta.setAttribute("name", name);
+              document.head.appendChild(meta);
+            }
+            meta.setAttribute("content", "noindex,nofollow");
+          }
+        }
+      })();
+    </script>
     <script
       async
       src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6227921544579562"

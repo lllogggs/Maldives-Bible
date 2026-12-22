@@ -1,3 +1,13 @@
 {
-  "trailingSlash": true
+  "trailingSlash": true,
+  "rewrites": [
+    {
+      "source": "/share/",
+      "destination": "/api/share-note"
+    },
+    {
+      "source": "/share",
+      "destination": "/api/share-note"
+    }
+  ]
 }

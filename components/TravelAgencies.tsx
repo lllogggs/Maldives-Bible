@@ -3,6 +3,11 @@ import { LinkIcon, KakaoIcon } from './icons/Icons';
 import QuoteRequestTemplate from './QuoteRequestTemplate';
 import { trackEvent } from '../utils/analytics';
 
+interface TravelAgenciesProps {
+  defaultCandidates?: string;
+  defaultCriteriaNote?: string;
+}
+
 interface Agency {
   name: string;
   website: string | null;
@@ -28,16 +33,17 @@ const GUIDE_KAKAO_URL = 'https://open.kakao.com/o/sEsPbzHi';
 
 const shuffleAgencies = (items: Agency[]): Agency[] => {
   const shuffled = [...items];
-
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     const randomIndex = Math.floor(Math.random() * (index + 1));
     [shuffled[index], shuffled[randomIndex]] = [shuffled[randomIndex], shuffled[index]];
   }
-
   return shuffled;
 };
 
-const TravelAgencies: React.FC = () => {
+const TravelAgencies: React.FC<TravelAgenciesProps> = ({
+  defaultCandidates = '',
+  defaultCriteriaNote = '',
+}) => {
   const randomizedAgencies = React.useMemo(() => shuffleAgencies(agencies), []);
 
   React.useEffect(() => {
@@ -60,20 +66,34 @@ const TravelAgencies: React.FC = () => {
   };
 
   return (
-    <div className="animate-fade-in space-y-6 pb-10">
-      <section className="flex items-center justify-between border-b border-slate-200 pb-4">
-        <h1 className="font-brand-heading text-2xl text-slate-950">몰디브 여행사 견적 비교</h1>
-        <span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
-          {agencies.length}곳
+    <div className="animate-fade-in space-y-6 pb-12">
+      <section className="flex items-end justify-between border-b border-[#E5E2DA] pb-4">
+        <div>
+          <p className="font-editorial-serif text-sm italic tracking-[0.06em] text-[#0A6C74]">
+            Same-Criteria Quote Comparison
+          </p>
+          <h1 className="font-brand-heading mt-1 text-2xl text-[#0B253A] sm:text-3xl">
+            몰디브 여행사 견적 비교
+          </h1>
+        </div>
+        <span className="rounded-full border border-[#E5E2DA] bg-white px-3 py-1 text-xs font-semibold text-[#415466]">
+          등록 {agencies.length}곳
         </span>
       </section>
 
-      <section className="rounded-xl bg-[linear-gradient(135deg,#f8fafc,#ecfeff)] p-4 shadow-sm shadow-slate-900/5 ring-1 ring-teal-100 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-5">
+      <QuoteRequestTemplate
+        defaultCandidates={defaultCandidates}
+        defaultCriteriaNote={defaultCriteriaNote}
+      />
+
+      <section className="rounded-2xl border border-[#E5E2DA] bg-[#F4F1EA] p-5 sm:flex sm:items-center sm:justify-between sm:gap-6">
         <div className="max-w-2xl">
-          <h2 className="font-brand-heading text-lg text-slate-950">궁금한 게 많다면 먼저 물어보세요</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            저는 여행사가 아니라 견적 요청이나 궁금한 점을 받아 함께 정리해 드리는 몰디브바이블 운영자입니다.
-            따로 영업하거나 예약을 권유하지 않으니 부담 없이 익명으로 들어오세요.
+          <h2 className="font-brand-heading text-base text-[#0B253A] sm:text-lg">
+            견적서 조건이 헷갈린다면 운영자에게 먼저 물어보세요
+          </h2>
+          <p className="mt-1.5 text-sm leading-6 text-[#4D5E6F]">
+            여행사가 아니라 후보와 조건을 함께 정리해 드리는 몰디브바이블 운영자입니다.
+            영업이나 예약 권유 없이 익명으로 편하게 질문하실 수 있어요.
           </p>
         </div>
 
@@ -82,7 +102,7 @@ const TravelAgencies: React.FC = () => {
           target="_blank"
           rel="noopener noreferrer"
           onClick={handleGuideChatClick}
-          className="mt-4 inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-[#FAE100] px-4 py-2.5 text-sm font-bold text-[#371D1E] transition-colors hover:bg-[#f5dc00] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-yellow-400/30 sm:mt-0 sm:w-auto"
+          className="mt-4 inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FAE100] px-4 py-2.5 text-sm font-bold text-[#371D1E] transition-colors hover:bg-[#f5dc00] sm:mt-0 sm:w-auto"
           aria-label="몰디브바이블 운영자 오픈 카카오톡 새 창에서 열기"
         >
           <KakaoIcon className="h-4 w-4" />
@@ -90,54 +110,55 @@ const TravelAgencies: React.FC = () => {
         </a>
       </section>
 
-      <QuoteRequestTemplate />
-
       <section className="space-y-4">
         <div>
-          <h2 className="font-brand-heading text-xl text-slate-950">같은 조건으로 2~3곳에 요청하세요</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
+          <h2 className="font-brand-heading text-xl text-[#0B253A]">같은 조건으로 2~3곳에 문의하세요</h2>
+          <p className="mt-1.5 text-sm leading-6 text-[#5A6B7B]">
             아래 여행사는 페이지를 열 때마다 무작위 순서로 표시되며, 노출 순서는 추천이나 순위와 관계없습니다.
           </p>
-          <p className="mt-1 text-sm leading-6 text-slate-500">
-            비교 조건: 여행 날짜 · 숙박일수 · 객실 타입 · 식사 플랜 · 이동편 · 세금 · 취소 조건
+          <p className="mt-1 text-xs leading-5 text-[#607182]">
+            대조할 항목: 여행 날짜 · 숙박일수 · 객실 타입(개인풀 포함 여부) · 식사 플랜 · 이동편 총액 · 세금 · 취소 조건
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {randomizedAgencies.map(agency => (
-            <article key={agency.name} className="flex min-h-[96px] flex-col rounded-lg border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/5">
-            <h3 className="line-clamp-1 text-base font-bold text-slate-950" title={agency.name}>
-              {agency.name}
-            </h3>
-            <div className="mt-auto flex gap-2 pt-3">
-              {agency.website ? (
-                <a
-                  href={agency.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => handleAgencyClick(agency, 'website')}
-                  aria-label={`${agency.name} 홈페이지 새 창에서 열기`}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-                >
-                  <LinkIcon className="h-3.5 w-3.5" />
-                  홈페이지
-                </a>
-              ) : null}
+            <article
+              key={agency.name}
+              className="flex min-h-[104px] flex-col rounded-xl border border-[#E5E2DA] bg-white p-4"
+            >
+              <h3 className="line-clamp-1 text-base font-bold text-[#0B253A]" title={agency.name}>
+                {agency.name}
+              </h3>
+              <div className="mt-auto flex gap-2 pt-3">
+                {agency.website ? (
+                  <a
+                    href={agency.website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => handleAgencyClick(agency, 'website')}
+                    aria-label={`${agency.name} 홈페이지 새 창에서 열기`}
+                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E2DDD2] bg-[#FAF9F6] px-3 text-xs font-semibold text-[#0B253A] transition-colors hover:border-[#0A6C74]"
+                  >
+                    <LinkIcon className="h-3.5 w-3.5" />
+                    홈페이지
+                  </a>
+                ) : null}
 
-              {agency.kakao_channel ? (
-                <a
-                  href={agency.kakao_channel}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => handleAgencyClick(agency, 'kakao')}
-                  aria-label={`${agency.name} 카카오톡 채널 새 창에서 열기`}
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#FAE100] px-3 text-xs font-bold text-[#371D1E] transition-colors hover:bg-[#f5dc00]"
-                >
-                  <KakaoIcon className="h-3.5 w-3.5" />
-                  카톡
-                </a>
-              ) : null}
-            </div>
+                {agency.kakao_channel ? (
+                  <a
+                    href={agency.kakao_channel}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => handleAgencyClick(agency, 'kakao')}
+                    aria-label={`${agency.name} 카카오톡 채널 새 창에서 열기`}
+                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#FAE100] px-3 text-xs font-bold text-[#371D1E] transition-colors hover:bg-[#f5dc00]"
+                  >
+                    <KakaoIcon className="h-3.5 w-3.5" />
+                    카톡
+                  </a>
+                ) : null}
+              </div>
             </article>
           ))}
         </div>

@@ -1,19 +1,33 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Header from './components/Header';
 import FilterSidebar from './components/FilterSidebar';
-import ResortGrid from './components/ResortGrid';
+import ExploreToolbar from './components/ExploreToolbar';
+import ResortGrid, { type RelaxSuggestion } from './components/ResortGrid';
 import ResortDetail from './components/ResortDetail';
 import CompareTray from './components/CompareTray';
 import CompareView from './components/CompareView';
 import NavBar from './components/NavBar';
-import ResortSelectionTips from './components/ResortSelectionTips';
+import ResortSelectionTips, { type GuidedExplorePreset } from './components/ResortSelectionTips';
 import TravelAgencies from './components/TravelAgencies';
 import FlightInfo from './components/FlightInfo';
 import SiteFooter from './components/SiteFooter';
-import DesktopViewingTip from './components/DesktopViewingTip';
 import { POPULARITY_RANKING } from './constants';
-import { TransportationType, type Resort, type Filters, type ResortEditorReview, type SortOption } from './types';
-import { ChevronDownIcon, FilterIcon, SearchIcon, SortIcon } from './components/icons/Icons';
+import {
+  TransportationType,
+  type Resort,
+  type Filters,
+  type PreferredConditions,
+  type ResortEditorReview,
+  type SortOption,
+} from './types';
+import {
+  DEFAULT_PREFERRED_CONDITIONS,
+  buildCoupleShareSummary,
+  buildCriteriaBadges,
+  countPreferredMatches,
+  parseCriteriaFromParam,
+  serializeCriteriaToParam,
+} from './utils/resortInsights';
 import { shareOrCopy, type ShareResult } from './utils/share';
 import {
   buildUtmUrl,
@@ -296,6 +310,24 @@ const resolveImageEditAvailability = (): boolean => {
 const RESORTS_PER_PAGE = 15;
 const IS_IMAGE_EDIT_FEATURE_AVAILABLE = resolveImageEditAvailability();
 
+const SHORTLIST_STORAGE_KEY = 'mb_shortlist_ids_v2';
+
+const readStoredShortlist = (): number[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SHORTLIST_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(Number)
+      .filter((id): id is number => Number.isInteger(id) && id > 0)
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
+};
+
 const DEFAULT_FILTERS: Filters = {
   searchTerm: '',
   transportation: [],
@@ -305,6 +337,7 @@ const DEFAULT_FILTERS: Filters = {
   minRestaurants: 0,
   hasPrivatePool: false,
   onlyLiked: false,
+  minSnorkeling: 0,
 };
 
 const areFilterValuesEqual = <K extends keyof Filters>(left: Filters[K], right: Filters[K]) => {
@@ -322,7 +355,8 @@ const areFiltersEqual = (left: Filters, right: Filters) =>
   areFilterValuesEqual(left.roomTypes, right.roomTypes) &&
   left.minRestaurants === right.minRestaurants &&
   left.hasPrivatePool === right.hasPrivatePool &&
-  left.onlyLiked === right.onlyLiked;
+  left.onlyLiked === right.onlyLiked &&
+  (left.minSnorkeling ?? 0) === (right.minSnorkeling ?? 0);
 
 const getActiveFilterCount = (filters: Filters) => [
   filters.searchTerm.trim().length > 0,
@@ -332,6 +366,7 @@ const getActiveFilterCount = (filters: Filters) => [
   filters.minRestaurants !== DEFAULT_FILTERS.minRestaurants,
   filters.hasPrivatePool,
   filters.onlyLiked,
+  (filters.minSnorkeling ?? 0) > 0,
 ].filter(Boolean).length;
 
 const parseNumberParam = (value: string | null, fallback: number) => {
@@ -763,12 +798,15 @@ const App: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [preferred, setPreferred] = useState<PreferredConditions>(DEFAULT_PREFERRED_CONDITIONS);
   const [sortOption, setSortOption] = useState<SortOption>('popularity');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [isQueryHydrated, setIsQueryHydrated] = useState<boolean>(false);
   const [selectedResortId, setSelectedResortId] = useState<number | null>(null);
   const previousSelectedResortIdRef = useRef<number | null>(null);
-  const [compareList, setCompareList] = useState<number[]>([]);
+  const [compareList, setCompareList] = useState<number[]>(readStoredShortlist);
+  const [sharedCompareList, setSharedCompareList] = useState<number[] | null>(null);
+  const [sharedCriteriaLabels, setSharedCriteriaLabels] = useState<string[]>([]);
   const [isCompareViewVisible, setIsCompareViewVisible] = useState<boolean>(false);
   const [currentView, setCurrentView] = useState<View>(getInitialView);
   const [activeSeoPageKey, setActiveSeoPageKey] = useState<SeoPageKey | null>(
@@ -1478,17 +1516,33 @@ const App: React.FC = () => {
   ]);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(SHORTLIST_STORAGE_KEY, JSON.stringify(compareList.slice(0, 3)));
+    } catch {
+      // Ignore storage write errors in restricted browsing contexts.
+    }
+  }, [compareList]);
+
+  useEffect(() => {
     const handleHashChange = () => {
       syncRoutePresentation();
+      const params = new URLSearchParams(window.location.search);
+      const isSharedParam = params.get('shared') === '1';
+      const querySlugs = (params.get('r') ?? '')
+        .split(',')
+        .map(item => normalizeSlug(item))
+        .filter((slug): slug is string => Boolean(slug))
+        .slice(0, 3);
       const hasCompareHash = window.location.hash.startsWith('#/compare/');
-      const compareSlugs = parseCompareSlugsFromHash(window.location.hash);
+      const hashSlugs = parseCompareSlugsFromHash(window.location.hash);
+      const compareSlugs = hashSlugs.length >= 2 ? hashSlugs : querySlugs;
 
-      if (hasCompareHash) {
+      if (hasCompareHash || (isSharedParam && compareSlugs.length >= 2)) {
         setCurrentView('resorts');
         setSelectedResortId(null);
 
         if (compareSlugs.length === 0) {
-          setCompareList([]);
+          setSharedCompareList(null);
           setIsCompareViewVisible(false);
           window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
           syncRoutePresentation();
@@ -1503,9 +1557,19 @@ const App: React.FC = () => {
         const resortBySlug = new Map(initialResorts.map(resort => [getResortSlug(resort), resort] as const));
         const matchedResorts = compareSlugs.map(slug => resortBySlug.get(slug)).filter((resort): resort is Resort => Boolean(resort));
         const matchedIds = matchedResorts.map(resort => resort.id);
+        const restoredCriteria = parseCriteriaFromParam(params.get('c'));
 
-        setCompareList(matchedIds);
         if (matchedResorts.length >= 2) {
+          if (isSharedParam) {
+            setSharedCompareList(matchedIds);
+            setSharedCriteriaLabels(restoredCriteria);
+          } else {
+            setSharedCompareList(null);
+            setCompareList(matchedIds);
+            if (restoredCriteria.length > 0) {
+              setSharedCriteriaLabels(restoredCriteria);
+            }
+          }
           setIsCompareViewVisible(true);
           const canonicalHash = buildCompareHash(matchedResorts);
           if (window.location.hash !== canonicalHash) {
@@ -1513,6 +1577,7 @@ const App: React.FC = () => {
           }
           window.scrollTo(0, 0);
         } else {
+          setSharedCompareList(null);
           setIsCompareViewVisible(false);
           window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
           syncRoutePresentation();
@@ -1520,6 +1585,7 @@ const App: React.FC = () => {
         return;
       }
 
+      setSharedCompareList(null);
       setIsCompareViewVisible(false);
       const hashResortId = parseResortIdFromHash(window.location.hash);
       if (hashResortId) {
@@ -1721,6 +1787,11 @@ const App: React.FC = () => {
       )),
       hasPrivatePool: params.get('pool') === '1',
       onlyLiked: params.get('liked') === '1',
+      minSnorkeling: clampNumber(
+        parseNumberParam(params.get('snorkel'), 0),
+        0,
+        5
+      ),
     };
 
     setFilters(parsedFilters);
@@ -1755,9 +1826,12 @@ const App: React.FC = () => {
 
     // Filtering logic...
     if (filters.searchTerm) {
+      const q = filters.searchTerm.toLowerCase();
       processedResorts = processedResorts.filter(resort =>
-        resort.name.toLowerCase().includes(filters.searchTerm.toLowerCase()) ||
-        resort.name_en.toLowerCase().includes(filters.searchTerm.toLowerCase())
+        resort.name.toLowerCase().includes(q) ||
+        resort.name_en.toLowerCase().includes(q) ||
+        resort.location.toLowerCase().includes(q) ||
+        resort.brand.toLowerCase().includes(q)
       );
     }
     if (filters.transportation.length > 0) {
@@ -1779,6 +1853,9 @@ const App: React.FC = () => {
     }
     if (filters.hasPrivatePool) {
       processedResorts = processedResorts.filter(resort => resort.hasPrivatePool);
+    }
+    if ((filters.minSnorkeling ?? 0) > 0) {
+      processedResorts = processedResorts.filter(resort => resort.snorkelingQuality >= (filters.minSnorkeling ?? 0));
     }
     processedResorts = processedResorts.filter(resort => resort.restaurants >= filters.minRestaurants);
     if (filters.onlyLiked) {
@@ -1854,8 +1931,15 @@ const App: React.FC = () => {
         break;
     }
 
+    const hasActivePreferred = Object.values(preferred).some(Boolean);
+    if (hasActivePreferred && sortOption !== 'custom') {
+      processedResorts.sort(
+        (a, b) => countPreferredMatches(b, preferred) - countPreferredMatches(a, preferred)
+      );
+    }
+
     setDisplayedResorts(processedResorts);
-  }, [customOrder, filters, hiddenResortIds, initialResorts, interestCountMap, likedResortIds, sortOption]);
+  }, [customOrder, filters, hiddenResortIds, initialResorts, interestCountMap, likedResortIds, preferred, sortOption]);
 
   useEffect(() => {
     applyFiltersAndSort();
@@ -1940,6 +2024,15 @@ const App: React.FC = () => {
     }
     if (filters.onlyLiked) {
       params.set('liked', '1');
+    }
+    if ((filters.minSnorkeling ?? 0) > 0) {
+      params.set('snorkel', String(filters.minSnorkeling));
+    }
+    const existingParams = new URLSearchParams(window.location.search);
+    if (sharedCompareList && existingParams.get('shared') === '1') {
+      params.set('shared', '1');
+      if (existingParams.get('r')) params.set('r', existingParams.get('r') ?? '');
+      if (existingParams.get('c')) params.set('c', existingParams.get('c') ?? '');
     }
     if (sortOption !== 'popularity') {
       params.set('sort', sortOption);
@@ -2145,29 +2238,34 @@ const App: React.FC = () => {
 
   const handleShareComparison = () => {
     const resortById = new Map(initialResorts.map(resort => [resort.id, resort] as const));
-    const selectedResorts = compareList.map(id => resortById.get(id)).filter((resort): resort is Resort => Boolean(resort));
-    const compareHash = buildCompareHash(selectedResorts);
+    const activeIds = sharedCompareList ?? compareList;
+    const selectedResorts = activeIds.map(id => resortById.get(id)).filter((resort): resort is Resort => Boolean(resort));
+    const slugs = selectedResorts.map(getResortSlug).filter(Boolean).slice(0, 3);
 
-    if (selectedResorts.length < 2 || !compareHash) {
+    if (selectedResorts.length < 2 || slugs.length < 2) {
       showToast('비교할 리조트를 2개 이상 선택해 주세요.');
       return;
     }
 
-    const url = new URL(VIEW_PATH_MAP.resorts, CANONICAL_SITE_ORIGIN);
-    url.hash = compareHash.slice(1);
-    const trackedUrl = buildUtmUrl(url, {
-      source: 'site_share',
-      medium: 'referral',
-      campaign: 'user_share',
-      content: `comparison_${selectedResorts.length}_resorts`,
-    });
+    const activeCriteria = sharedCompareList
+      ? sharedCriteriaLabels
+      : buildCriteriaBadges(filters, preferred);
+    const shareOrigin = typeof window !== 'undefined' ? window.location.origin : CANONICAL_SITE_ORIGIN;
+    const shareUrl = new URL('/share/', shareOrigin);
+    shareUrl.searchParams.set('r', slugs.join(','));
+    const encodedCriteria = serializeCriteriaToParam(activeCriteria);
+    if (encodedCriteria) {
+      shareUrl.searchParams.set('c', encodedCriteria);
+    }
+
+    const summary = buildCoupleShareSummary(selectedResorts, activeCriteria);
     void performShare(
       {
-        title: '몰디브 바이블 | 리조트 비교',
-        text: `${selectedResorts.map(resort => resort.name).join(', ')} 비교 결과를 확인해 보세요.`,
-        url: trackedUrl,
+        title: `${selectedResorts.map(r => r.name).join(' vs ')} 선택 노트 | 몰디브 바이블`,
+        text: `${summary.headline} ${summary.diffLine}`,
+        url: shareUrl.toString(),
       },
-      '비교 결과',
+      '선택 노트',
       {
         content_type: 'resort_comparison',
         item_id: selectedResorts.map(resort => resort.id).join(','),
@@ -2204,8 +2302,19 @@ const App: React.FC = () => {
     setCurrentPage(1);
   };
 
+  const handleBatchFilterChange = (patch: Partial<Filters>) => {
+    setFilters(prev => ({ ...prev, ...patch }));
+    setCurrentPage(1);
+  };
+
+  const handlePreferredChange = <K extends keyof PreferredConditions>(key: K, value: PreferredConditions[K]) => {
+    setPreferred(prev => ({ ...prev, [key]: value }));
+    setCurrentPage(1);
+  };
+
   const handleResetFilters = () => {
-    if (areFiltersEqual(filters, DEFAULT_FILTERS) && sortOption === 'popularity') {
+    const hasPreferred = Object.values(preferred).some(Boolean);
+    if (areFiltersEqual(filters, DEFAULT_FILTERS) && !hasPreferred && sortOption === 'popularity') {
       return;
     }
     trackEvent('resort_filter_reset', {
@@ -2213,6 +2322,7 @@ const App: React.FC = () => {
       previous_sort_option: sortOption,
     });
     setFilters({ ...DEFAULT_FILTERS });
+    setPreferred({ ...DEFAULT_PREFERRED_CONDITIONS });
     setSortOption('popularity');
     setCurrentPage(1);
   };
@@ -2245,12 +2355,52 @@ const App: React.FC = () => {
     setCurrentPage(1);
   };
 
-  const handleShowResorts = () => {
+  const handleShowResorts = (preset?: GuidedExplorePreset) => {
     trackEvent('resort_compare_cta_click', {
       cta_placement: activeSeoPageKey === 'home' ? 'home_hero' : 'start_guide',
     });
+    if (preset?.filters) {
+      setFilters({ ...DEFAULT_FILTERS, ...preset.filters });
+    }
+    if (preset?.preferred) {
+      setPreferred({ ...DEFAULT_PREFERRED_CONDITIONS, ...preset.preferred });
+    }
+    if (preset?.sortOption) {
+      setSortOption(preset.sortOption);
+    }
+    setSharedCompareList(null);
     handleViewChange('resorts');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDuplicateSharedNote = () => {
+    if (!sharedCompareList || sharedCompareList.length === 0) return;
+    setCompareList(sharedCompareList.slice(0, 3));
+    setSharedCompareList(null);
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('shared');
+      params.delete('r');
+      const query = params.toString();
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+      );
+    }
+    showToast('내 선택 노트로 복제했어요. 이제 자유롭게 후보를 바꿀 수 있어요.');
+  };
+
+  const handleOpenShortlistFromHeader = () => {
+    if (compareList.length >= 2) {
+      setSharedCompareList(null);
+      handleShowCompare();
+      return;
+    }
+    handleViewChange('resorts');
+    if (compareList.length === 1) {
+      showToast('1곳 더 담으면 나란히 비교하고 카톡으로 공유할 수 있어요.');
+    }
   };
 
   const handleShowQuoteFromFlights = () => {
@@ -2386,8 +2536,18 @@ const App: React.FC = () => {
 
   const handleHideCompare = () => {
     setIsCompareViewVisible(false);
-    if (window.location.hash.startsWith('#/compare/')) {
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    setSharedCompareList(null);
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      params.delete('shared');
+      params.delete('r');
+      params.delete('c');
+      const query = params.toString();
+      window.history.replaceState(
+        null,
+        '',
+        `${VIEW_PATH_MAP.resorts}${query ? `?${query}` : ''}`,
+      );
       syncRoutePresentation();
     }
   };
@@ -2512,25 +2672,108 @@ const App: React.FC = () => {
     });
   };
 
-  const resortsToCompare = initialResorts
-    .filter(r => compareList.includes(r.id))
-    .sort((a, b) => compareList.indexOf(a.id) - compareList.indexOf(b.id));
+  const activeCompareIds = sharedCompareList ?? compareList;
+  const resortsToCompare = activeCompareIds
+    .map(id => initialResorts.find(r => r.id === id))
+    .filter((resort): resort is Resort => Boolean(resort));
+  const shortlistResorts = compareList
+    .map(id => initialResorts.find(r => r.id === id))
+    .filter((resort): resort is Resort => Boolean(resort));
+  const activeCriteriaLabels = useMemo(
+    () => (sharedCompareList ? sharedCriteriaLabels : buildCriteriaBadges(filters, preferred)),
+    [filters, preferred, sharedCompareList, sharedCriteriaLabels],
+  );
+
+  const relaxSuggestions = useMemo<RelaxSuggestion[]>(() => {
+    if (displayedResorts.length > 0 || initialResorts.length === 0) return [];
+    const hiddenSet = new Set(hiddenResortIds);
+    const basePool = initialResorts.filter(r => !hiddenSet.has(r.id));
+
+    const countWith = (candidateFilters: Filters) =>
+      basePool.filter(resort => {
+        if (candidateFilters.searchTerm) {
+          const q = candidateFilters.searchTerm.toLowerCase();
+          const hit =
+            resort.name.toLowerCase().includes(q) ||
+            resort.name_en.toLowerCase().includes(q) ||
+            resort.location.toLowerCase().includes(q) ||
+            resort.brand.toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        if (candidateFilters.transportation.length > 0 && !candidateFilters.transportation.includes(resort.transportation)) {
+          return false;
+        }
+        if (resort.price < candidateFilters.minPrice || resort.price > candidateFilters.maxPrice) return false;
+        if (candidateFilters.roomTypes.length > 0) {
+          const matchesRoom = candidateFilters.roomTypes.every(t =>
+            t === 'beach' ? resort.hasBeachVilla : resort.hasWaterVilla
+          );
+          if (!matchesRoom) return false;
+        }
+        if (candidateFilters.hasPrivatePool && !resort.hasPrivatePool) return false;
+        if ((candidateFilters.minSnorkeling ?? 0) > 0 && resort.snorkelingQuality < (candidateFilters.minSnorkeling ?? 0)) {
+          return false;
+        }
+        if (resort.restaurants < candidateFilters.minRestaurants) return false;
+        return true;
+      }).length;
+
+    const candidates: Array<{ id: string; label: string; patch: Partial<Filters> }> = [];
+    if (filters.hasPrivatePool) {
+      candidates.push({ id: 'pool', label: '개인풀 필수 조건 풀기', patch: { hasPrivatePool: false } });
+    }
+    if ((filters.minSnorkeling ?? 0) > 0) {
+      candidates.push({ id: 'snorkel', label: '수중환경 점수 조건 풀기', patch: { minSnorkeling: 0 } });
+    }
+    if (filters.transportation.length > 0) {
+      candidates.push({ id: 'transport', label: '이동수단 제한 풀기', patch: { transportation: [] } });
+    }
+    if (filters.minPrice > 0 || filters.maxPrice < 50000) {
+      candidates.push({ id: 'budget', label: '리조트 예산 범위 넓히기', patch: { minPrice: 0, maxPrice: 50000 } });
+    }
+    if (filters.roomTypes.length > 0) {
+      candidates.push({ id: 'room', label: '객실 타입 제한 풀기', patch: { roomTypes: [] } });
+    }
+    if (filters.minRestaurants > 0) {
+      candidates.push({ id: 'dining', label: '레스토랑 개수 제한 풀기', patch: { minRestaurants: 0 } });
+    }
+    if (filters.searchTerm.trim().length > 0) {
+      candidates.push({ id: 'search', label: '검색어 지우기', patch: { searchTerm: '' } });
+    }
+
+    return candidates
+      .map(item => {
+        const nextCount = countWith({ ...filters, ...item.patch });
+        return {
+          id: item.id,
+          label: item.label,
+          resultingCount: nextCount,
+          onApply: () => handleBatchFilterChange(item.patch),
+        };
+      })
+      .filter(item => item.resultingCount > 0)
+      .slice(0, 4);
+  }, [displayedResorts.length, filters, hiddenResortIds, initialResorts]);
+
   const shouldShowCompareTray =
     !isCompareViewVisible &&
+    !selectedResortId &&
     currentView === 'resorts' &&
     !isImageEditMode &&
-    resortsToCompare.length > 0;
+    shortlistResorts.length > 0;
 
   return (
-    <div className={`min-h-screen bg-[#f6f8f7] text-slate-950 ${shouldShowCompareTray ? 'pb-[calc(9rem+env(safe-area-inset-bottom))] sm:pb-[calc(12rem+env(safe-area-inset-bottom))]' : 'pb-0'}`}>
+    <div className={`min-h-screen bg-[#FAF9F6] text-[#0B253A] ${shouldShowCompareTray ? 'pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(7.5rem+env(safe-area-inset-bottom))]' : 'pb-0'}`}>
       <Header
         isImageEditMode={isImageEditMode}
         onToggleImageEditMode={handleToggleImageEditMode}
         isImageEditFeatureAvailable={canUseImageEditMode}
         onLogoClick={handleLogoClick}
         isHome={currentView === 'tips' && activeSeoPageKey === 'home'}
+        shortlistCount={compareList.length}
+        onOpenShortlist={handleOpenShortlistFromHeader}
       />
-      <main className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-[1320px] px-4 py-5 sm:px-6 lg:px-8">
         <NavBar
           currentPath={activeNavigationPath}
           currentView={currentView}
@@ -2541,10 +2784,19 @@ const App: React.FC = () => {
           <ResortSelectionTips
             variant={activeSeoPageKey === 'home' ? 'home' : 'start'}
             onShowResorts={handleShowResorts}
+            onViewResortDetail={handleViewDetails}
+            onOpenShortlist={handleOpenShortlistFromHeader}
+            shortlistResorts={shortlistResorts}
+            resorts={initialResorts}
           />
         )}
 
-        {currentView === 'agencies' && <TravelAgencies />}
+        {currentView === 'agencies' && (
+          <TravelAgencies
+            defaultCandidates={shortlistResorts.map(r => r.name).join(', ')}
+            defaultCriteriaNote={activeCriteriaLabels.slice(0, 4).join(', ')}
+          />
+        )}
 
         {currentView === 'flights' && (
           <FlightInfo
@@ -2556,11 +2808,15 @@ const App: React.FC = () => {
         {currentView === 'resorts' && (
           <>
             {isCompareViewVisible ? (
-              <CompareView 
-                resorts={resortsToCompare} 
+              <CompareView
+                resorts={resortsToCompare}
+                criteriaLabels={activeCriteriaLabels}
+                isSharedReadOnly={Boolean(sharedCompareList)}
+                onDuplicateSharedNote={handleDuplicateSharedNote}
                 onBack={handleHideCompare}
                 onRemove={handleToggleCompare}
                 onShare={handleShareComparison}
+                onViewDetail={handleViewDetails}
                 isSharePending={isSharePending}
               />
             ) : selectedResortId && selectedResort ? (
@@ -2569,144 +2825,93 @@ const App: React.FC = () => {
                 onBack={handleGoBackToList}
                 onShare={() => handleShareResort(selectedResort)}
                 isSharePending={isSharePending}
+                isShortlisted={compareList.includes(selectedResort.id)}
+                shortlistCount={compareList.length}
+                onToggleShortlist={handleToggleCompare}
+                onOpenCompare={handleShowCompare}
                 isImageEditMode={isImageEditMode}
                 onDeleteImage={handleDeleteResortImage}
               />
             ) : (
-              <div className="space-y-3 sm:space-y-4">
-                <header className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h1 className="font-brand-heading text-xl text-slate-950 sm:text-2xl">
+              <div className="space-y-5">
+                <header className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <p className="font-editorial-serif text-sm italic tracking-[0.06em] text-[#0A6C74]">
+                      Maldives Selection Explorer
+                    </p>
+                    <h1 className="font-brand-heading mt-0.5 text-2xl text-[#0B253A] sm:text-3xl">
                       몰디브 리조트 비교
                     </h1>
-                    <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm sm:leading-6 sm:text-slate-600">
-                      <span className="sm:hidden">예산·이동·객실 조건으로 171곳을 빠르게 찾아보세요.</span>
-                      <span className="hidden sm:inline">171개 리조트를 예산, 이동수단, 객실 유형, 개인풀과 수중환경 기준으로 비교해 보세요.</span>
-                    </p>
                   </div>
-                  <DesktopViewingTip />
+                  <p className="text-xs leading-5 text-[#5A6B7B] sm:text-right sm:text-sm">
+                    마음에 드는 2~3곳을 <strong className="text-[#0B253A]">후보에 담기</strong>로 남기면, 차이 요약과 함께 카톡으로 공유할 수 있어요.
+                  </p>
                 </header>
-                <div className="sticky top-[57px] z-30 -mx-4 grid grid-cols-1 gap-2 border-y border-slate-200 bg-[#f6f8f7]/95 px-4 py-2.5 backdrop-blur lg:static lg:mx-0 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6 lg:border-x-0 lg:border-t-0 lg:bg-transparent lg:px-0 lg:pt-0 lg:backdrop-blur-none">
-                  <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:col-start-2">
-                    <div className="flex min-w-0 flex-1 gap-2">
-                      <div className="relative min-w-0 flex-1">
-                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
-                        <SearchIcon />
-                      </div>
-                      <input
-                        ref={resortSearchRef}
-                        type="text"
-                        aria-label="리조트 이름 검색"
-                        placeholder="리조트 이름 검색"
-                        value={filters.searchTerm}
-                        onChange={(event) => handleSearchChange(event.target.value)}
-                        className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-950 shadow-inner shadow-slate-900/[0.03] transition-all placeholder:text-slate-400 focus:border-teal-400 focus:outline-none focus:ring-4 focus:ring-teal-500/10"
-                      />
-                      </div>
-                      <button
-                        ref={filterTriggerRef}
-                        type="button"
-                        onClick={handleOpenFilter}
-                        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm shadow-slate-900/5 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 lg:hidden"
-                      >
-                        <FilterIcon className="h-5 w-5" />
-                        <span>필터{getActiveFilterCount(filters) > 0 ? ` ${getActiveFilterCount(filters)}` : ''}</span>
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:justify-end">
-                      <SortIcon className="hidden h-5 w-5 text-slate-500 sm:block" />
-                      <div className="relative min-w-0 sm:min-w-[200px] sm:flex-none">
-                        <select
-                          id="sort-options"
-                          aria-label="리조트 정렬 기준"
-                          value={sortOption}
-                          onChange={(event) => handleSortChange(event.target.value as SortOption)}
-                          disabled={isImageEditMode}
-                          className={`h-10 w-full appearance-none rounded-lg border border-slate-200 py-2 pl-3 pr-10 text-center text-sm shadow-sm shadow-slate-900/5 focus:border-teal-400 focus:outline-none focus:ring-4 focus:ring-teal-500/10 ${
-                            isImageEditMode ? 'cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white text-slate-700'
-                          }`}
-                        >
-                          <option value="custom">추천순</option>
-                          <option value="popularity">인기순</option>
-                          <option value="price-asc">가격 낮은 순</option>
-                          <option value="price-desc">가격 높은 순</option>
-                          <option value="rating-desc">평점 높은 순</option>
-                          <option value="snorkeling-desc">수중환경순</option>
-                          <option value="travelTime-asc">이동시간 짧은 순</option>
-                          <option value="reviews-desc">블로그 후기 많은 순</option>
-                          <option value="likes-desc">관심도순</option>
-                        </select>
-                        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-600">
-                          <ChevronDownIcon />
-                        </div>
-                      </div>
-                      <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-slate-500 lg:hidden">
-                        {displayedResorts.length}곳
-                      </span>
-                    </div>
-                    <span className="hidden shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 lg:inline-flex">
-                      {displayedResorts.length}개 리조트
-                    </span>
-                  </div>
-                </div>
+
+                <ExploreToolbar
+                  filters={filters}
+                  preferred={preferred}
+                  sortOption={sortOption}
+                  resultCount={displayedResorts.length}
+                  totalCount={initialResorts.length}
+                  isImageEditMode={isImageEditMode}
+                  searchInputRef={resortSearchRef}
+                  filterTriggerRef={filterTriggerRef}
+                  onSearchChange={handleSearchChange}
+                  onFilterChange={handleFilterChange}
+                  onBatchFilterChange={handleBatchFilterChange}
+                  onSortChange={handleSortChange}
+                  onOpenFilterDrawer={handleOpenFilter}
+                  onResetAll={handleResetFilters}
+                />
 
                 {isImageEditMode && (
-                  <div className="rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
+                  <div className="rounded-xl border border-[#0A6C74]/25 bg-[#EDF6F6] px-4 py-3 text-sm text-[#0A5A61]">
                     상세 페이지에서 삭제할 이미지를 선택할 수 있습니다.
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-                  <div className="hidden lg:block">
-                    <FilterSidebar
-                      filters={filters}
-                      isSortModified={sortOption !== 'popularity'}
-                      onFilterChange={handleFilterChange}
-                      onReset={handleResetFilters}
+                <div className="min-w-0">
+                  {loading && (
+                    <div
+                      className="rounded-2xl border border-[#E5E2DA] bg-white px-6 py-16 text-center text-[#5A6B7B]"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      몰디브 리조트 정보를 불러오는 중입니다...
+                    </div>
+                  )}
+                  {error && (
+                    <div
+                      className="rounded-2xl border border-red-200 bg-red-50 px-6 py-12 text-center text-red-700"
+                      role="alert"
+                    >
+                      <p className="font-semibold">{error}</p>
+                      <button
+                        type="button"
+                        onClick={() => setResortReloadKey(value => value + 1)}
+                        className="mt-4 rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                      >
+                        다시 시도
+                      </button>
+                    </div>
+                  )}
+                  {!loading && !error && (
+                    <ResortGrid
+                      resorts={paginatedResorts}
+                      currentPage={currentPage}
+                      totalPages={totalPages}
+                      onPageChange={handlePageChange}
+                      compareList={compareList}
+                      onToggleCompare={handleToggleCompare}
+                      isImageEditMode={isImageEditMode}
+                      interestCountMap={interestCountMap}
+                      onViewDetails={handleViewDetails}
+                      preferred={preferred}
+                      relaxSuggestions={relaxSuggestions}
+                      onResetFilters={handleResetFilters}
                     />
-                  </div>
-                  <div className="min-w-0">
-                    {loading && (
-                      <div
-                        className="rounded-lg border border-slate-200 bg-white px-6 py-16 text-center text-slate-600"
-                        role="status"
-                        aria-live="polite"
-                      >
-                        몰디브 리조트 정보를 불러오는 중입니다...
-                      </div>
-                    )}
-                    {error && (
-                      <div
-                        className="rounded-lg border border-red-200 bg-red-50 px-6 py-12 text-center text-red-700"
-                        role="alert"
-                      >
-                        <p className="font-semibold">{error}</p>
-                        <button
-                          type="button"
-                          onClick={() => setResortReloadKey(value => value + 1)}
-                          className="mt-4 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
-                        >
-                          다시 시도
-                        </button>
-                      </div>
-                    )}
-                    {!loading && !error && (
-                      <ResortGrid
-                        resorts={paginatedResorts}
-                        currentPage={currentPage}
-                        totalPages={totalPages}
-                        onPageChange={handlePageChange}
-                        compareList={compareList}
-                        onToggleCompare={handleToggleCompare}
-                        isImageEditMode={isImageEditMode}
-                        interestCountMap={interestCountMap}
-                        likedResortIds={likedResortIds}
-                        onToggleLike={toggleLike}
-                        pendingLikeResortIds={pendingLikeResortIds}
-                        onViewDetails={handleViewDetails}
-                      />
-                    )}
-                  </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2716,34 +2921,35 @@ const App: React.FC = () => {
       <SiteFooter />
       {isFilterOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm transition-opacity duration-300 lg:hidden"
+          className="fixed inset-0 z-50 flex justify-end bg-[#0B253A]/45 backdrop-blur-sm transition-opacity duration-200"
           onClick={() => setIsFilterOpen(false)}
           role="presentation"
         >
-          <div 
+          <div
             ref={filterDialogRef}
-            className="h-full w-[min(92vw,360px)] translate-x-0 bg-white pb-[env(safe-area-inset-bottom)] shadow-xl transition-transform duration-300"
-            onClick={(e) => e.stopPropagation()}
+            className="h-full w-[min(92vw,420px)] bg-white shadow-2xl"
+            onClick={e => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            aria-label="리조트 필터"
+            aria-label="전체 조건 설정"
             tabIndex={-1}
           >
-            <div className="h-full overflow-y-auto">
-              <FilterSidebar 
-                filters={filters} 
-                isSortModified={sortOption !== 'popularity'}
-                onFilterChange={handleFilterChange} 
-                onReset={handleResetFilters}
-                onClose={() => setIsFilterOpen(false)}
-              />
-            </div>
+            <FilterSidebar
+              filters={filters}
+              preferred={preferred}
+              resultCount={displayedResorts.length}
+              isSortModified={sortOption !== 'popularity'}
+              onFilterChange={handleFilterChange}
+              onPreferredChange={handlePreferredChange}
+              onReset={handleResetFilters}
+              onClose={() => setIsFilterOpen(false)}
+            />
           </div>
         </div>
       )}
       {shouldShowCompareTray && (
         <CompareTray
-          resorts={resortsToCompare}
+          resorts={shortlistResorts}
           onRemove={handleToggleCompare}
           onClear={handleClearCompare}
           onCompare={handleShowCompare}
@@ -2752,9 +2958,9 @@ const App: React.FC = () => {
       {toastMessage && (
         <div
           key={toastMessage.id}
-          className={`fixed right-4 z-50 max-w-xs rounded-lg bg-slate-950 px-4 py-3 text-sm font-semibold text-white shadow-lg ${
+          className={`fixed right-4 z-50 max-w-xs rounded-xl bg-[#0B253A] px-4 py-3 text-sm font-semibold text-white shadow-lg ${
             shouldShowCompareTray
-              ? 'bottom-[calc(11rem+env(safe-area-inset-bottom))] sm:bottom-[calc(12rem+env(safe-area-inset-bottom))]'
+              ? 'bottom-[calc(9.5rem+env(safe-area-inset-bottom))] sm:bottom-[calc(8.5rem+env(safe-area-inset-bottom))]'
               : 'bottom-4'
           }`}
           role="status"

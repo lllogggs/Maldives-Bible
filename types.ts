@@ -84,6 +84,25 @@ export interface ImageCredit {
 
 export type RoomTypeFilter = 'beach' | 'water';
 
+export type BudgetTier = 'any' | 'under-4500' | '4500-7500' | 'over-7500';
+export type TransferPreference = 'any' | 'low-fatigue' | 'seaplane';
+export type ExperiencePriority = 'any' | 'snorkeling' | 'water-pool' | 'dining';
+
+export interface PreferredConditions {
+  lowFatigue: boolean;
+  highSnorkeling: boolean;
+  privatePool: boolean;
+  waterVilla: boolean;
+  richDining: boolean;
+}
+
+export interface SelectionContext {
+  budgetTier: BudgetTier;
+  transferPref: TransferPreference;
+  experiencePriority: ExperiencePriority;
+  preferred: PreferredConditions;
+}
+
 export interface Filters {
   searchTerm: string;
   transportation: TransportationType[];
@@ -93,6 +112,7 @@ export interface Filters {
   minRestaurants: number;
   hasPrivatePool: boolean;
   onlyLiked: boolean;
+  minSnorkeling?: number;
 }
 
 export type SortOption =

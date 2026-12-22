@@ -1,55 +1,40 @@
 import React, { useState, useEffect, ReactNode, useCallback, useRef } from 'react';
 import type { Resort } from '../types';
-import { 
-  ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, StarIcon, LocationPinIcon, ClockIcon, DollarIcon,
-  SeaplaneIcon, BoatIcon, DomesticFlightIcon, LinkIcon, CalendarIcon, RestaurantIcon, CheckCircleIcon, XCircleIcon, KidsClubIcon, GalleryIcon, XIcon, ShareIcon
+import {
+  ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  LinkIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  GalleryIcon,
+  XIcon,
+  ShareIcon,
 } from './icons/Icons';
 import { TransportationType } from '../types';
-import { getTransportationLabel } from './transportationLabels';
 import ResortReviewSummary from './ResortReviewSummary';
 import ResortEditorReview from './ResortEditorReview';
 import { trackEvent } from '../utils/analytics';
+import {
+  REFERENCE_EXCHANGE_RATE_KRW,
+  formatKrwApprox,
+  formatUsd,
+  getEvidenceMeta,
+  getResortDecisionNotes,
+  getTransferPathInfo,
+} from '../utils/resortInsights';
 
 interface ResortDetailProps {
   resort: Resort;
   onBack: () => void;
   onShare: () => void;
   isSharePending: boolean;
+  isShortlisted: boolean;
+  shortlistCount: number;
+  onToggleShortlist: (resortId: number) => void;
+  onOpenCompare: () => void;
   isImageEditMode?: boolean;
   onDeleteImage?: (resortId: number, imageIndex: number, imageUrl: string) => void;
-}
-
-const InfoCard: React.FC<{ icon: ReactNode; title: string; children: ReactNode }> = ({ icon, title, children }) => (
-  <div className="flex h-full min-w-0 flex-col gap-2 rounded-lg border border-gray-200 bg-white p-3 shadow-sm sm:flex-row sm:items-start sm:gap-3 sm:p-4">
-    <div className="shrink-0 text-cyan-500">{icon}</div>
-    <div className="min-w-0">
-      <p className="text-xs font-semibold leading-5 text-gray-500 sm:text-sm">{title}</p>
-      <div className="text-base font-bold leading-snug text-gray-800 sm:text-lg">{children}</div>
-    </div>
-  </div>
-);
-
-const AmenityItem: React.FC<{ icon: ReactNode; label: string; value: boolean }> = ({ icon, label, value }) => (
-  <div className="flex items-center space-x-3 p-3 bg-gray-50 rounded-md">
-    <span aria-hidden="true">
-      {value
-        ? <CheckCircleIcon className="h-6 w-6 text-green-500" />
-        : <XCircleIcon className="h-6 w-6 text-red-400" />}
-    </span>
-    <span className="text-gray-700">
-      {label}
-      <span className="sr-only">: {value ? '제공' : '미제공'}</span>
-    </span>
-  </div>
-);
-
-const TransportationIcon: React.FC<{type: TransportationType}> = ({ type }) => {
-    switch (type) {
-        case TransportationType.Seaplane: return <SeaplaneIcon />;
-        case TransportationType.Boat: return <BoatIcon />;
-        case TransportationType.Domestic: return <DomesticFlightIcon />;
-        default: return null;
-    }
 }
 
 type ImageCredit = NonNullable<Resort['imageCredits']>[number];
@@ -64,7 +49,42 @@ const getImageCreditText = (credit: ImageCredit) => {
   return parts.length > 0 ? `이미지: ${parts.join(' · ')}` : '이미지 출처';
 };
 
-const ResortDetail: React.FC<ResortDetailProps> = ({ resort, onBack, onShare, isSharePending, isImageEditMode = false, onDeleteImage }) => {
+const SpecRow: React.FC<{ label: string; value: ReactNode; note?: string }> = ({ label, value, note }) => (
+  <div className="flex items-start justify-between gap-4 border-b border-[#EFECE4] py-3 last:border-b-0">
+    <dt className="text-xs font-semibold text-[#607182] sm:text-sm">{label}</dt>
+    <dd className="text-right text-sm font-bold text-[#0B253A]">
+      <div>{value}</div>
+      {note && <p className="mt-0.5 text-[11px] font-normal text-[#7A8A99]">{note}</p>}
+    </dd>
+  </div>
+);
+
+const AmenityPill: React.FC<{ label: string; value: boolean }> = ({ label, value }) => (
+  <div className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+    value ? 'border-[#0A6C74]/20 bg-[#EDF6F6]/60 text-[#0B253A]' : 'border-[#EFECE4] bg-[#FAF9F6] text-[#8896A4]'
+  }`}>
+    {value ? (
+      <CheckCircleIcon className="h-4 w-4 shrink-0 text-[#0A6C74]" />
+    ) : (
+      <XCircleIcon className="h-4 w-4 shrink-0 text-[#B7B2A8]" />
+    )}
+    <span className="font-semibold">{label}</span>
+    <span className="ml-auto text-xs">{value ? '보유' : '미보유'}</span>
+  </div>
+);
+
+const ResortDetail: React.FC<ResortDetailProps> = ({
+  resort,
+  onBack,
+  onShare,
+  isSharePending,
+  isShortlisted,
+  shortlistCount,
+  onToggleShortlist,
+  onOpenCompare,
+  isImageEditMode = false,
+  onDeleteImage,
+}) => {
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
@@ -90,48 +110,28 @@ const ResortDetail: React.FC<ResortDetailProps> = ({ resort, onBack, onShare, is
     : 0;
   const selectedImage = displayedImages[safeSelectedImageIndex];
   const imageCredits = Array.isArray(resort.imageCredits) ? resort.imageCredits : [];
-  const primaryImageCredit = displayedImages[0]
-    ? imageCredits[displayedImages[0].originalIndex]
-    : undefined;
-  const selectedImageCredit = selectedImage
-    ? imageCredits[selectedImage.originalIndex] ?? primaryImageCredit
-    : undefined;
-  const fallbackRecommendationPoints = [
-    resort.hasPrivatePool ? '개인풀' : null,
-    resort.hasWaterVilla ? '워터빌라' : resort.hasBeachVilla ? '비치빌라' : null,
-    resort.snorkelingQuality >= 4.5 ? '스노클링' : null,
-    resort.restaurants >= 5 ? '다양한 식사' : null,
-  ].filter((point): point is string => Boolean(point));
-  const recommendationText = resort.editorReview?.verdict
-    ?? (fallbackRecommendationPoints.length > 0
-      ? `${fallbackRecommendationPoints.slice(0, 3).join(', ')}를 중요하게 보는 여행자에게 잘 맞습니다.`
-      : '객실, 이동과 수중환경을 함께 비교해 선택하려는 여행자에게 잘 맞습니다.');
-  const travelCheckText = `${getTransportationLabel(resort.transportation)}로 약 ${resort.travelTime}분 이동합니다.${
-    resort.travelCost > 0 ? ` 왕복 이동비는 1인 $${resort.travelCost.toLocaleString()}입니다.` : ''
-  }`;
+  const primaryImageCredit = displayedImages[0] ? imageCredits[displayedImages[0].originalIndex] : undefined;
 
+  const evidence = getEvidenceMeta(resort.reviewSummary);
+  const transfer = getTransferPathInfo(resort);
+  const notes = getResortDecisionNotes(resort);
+  const canShortlist = shortlistCount < 3 || isShortlisted;
   const canDeleteImages = Boolean(isImageEditMode && onDeleteImage && actualImages.length > 0);
+  const quoteHref = `/quote-comparison/?resorts=${encodeURIComponent(resort.name)}`;
 
   const markImageAsFailed = useCallback((url: string) => {
-    setFailedImageUrls(previousUrls => {
-      if (previousUrls.has(url)) {
-        return previousUrls;
-      }
-
-      const nextUrls = new Set(previousUrls);
-      nextUrls.add(url);
-      return nextUrls;
+    setFailedImageUrls(prev => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
     });
   }, []);
 
   const openGallery = (index: number) => {
-    if (!displayedImages[index]) {
-      return;
-    }
-
-    previouslyFocusedElementRef.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
+    if (!displayedImages[index]) return;
+    previouslyFocusedElementRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSelectedImageIndex(index);
     setIsGalleryOpen(true);
   };
@@ -141,15 +141,12 @@ const ResortDetail: React.FC<ResortDetailProps> = ({ resort, onBack, onShare, is
       didSwipeImageRef.current = false;
       return;
     }
-
     openGallery(index);
   };
 
   const closeGallery = useCallback(() => {
     setIsGalleryOpen(false);
-    window.setTimeout(() => {
-      previouslyFocusedElementRef.current?.focus();
-    }, 0);
+    window.setTimeout(() => previouslyFocusedElementRef.current?.focus(), 0);
   }, []);
 
   const goToNext = useCallback((e?: React.MouseEvent | KeyboardEvent) => {
@@ -167,45 +164,16 @@ const ResortDetail: React.FC<ResortDetailProps> = ({ resort, onBack, onShare, is
   const requestImageDelete = useCallback(
     (index: number) => (event: React.MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation();
-
-      if (!canDeleteImages) {
-        return;
-      }
-
+      if (!canDeleteImages) return;
       const targetImage = displayedImages[index];
-      if (!targetImage) {
-        return;
-      }
-
-      const confirmMessage = actualImages.length === 1
-        ? `${resort.name}의 마지막 이미지를 삭제할까요?`
-        : `${resort.name}의 이미지를 삭제할까요?`;
-
-      if (!window.confirm(confirmMessage)) {
-        return;
-      }
-
+      if (!targetImage) return;
+      if (!window.confirm(`${resort.name}의 이미지를 삭제할까요?`)) return;
       onDeleteImage?.(resort.id, targetImage.originalIndex, targetImage.url);
-
-      if (displayedImages.length === 1) {
-        closeGallery();
-      }
-
-      setSelectedImageIndex(prevIndex => {
-        if (prevIndex > index) {
-          return prevIndex - 1;
-        }
-
-        if (prevIndex === index && index >= displayedImages.length - 1) {
-          return Math.max(0, prevIndex - 1);
-        }
-
-        return prevIndex;
-      });
+      if (displayedImages.length === 1) closeGallery();
     },
-    [actualImages.length, canDeleteImages, closeGallery, displayedImages, onDeleteImage, resort.id, resort.name]
+    [canDeleteImages, closeGallery, displayedImages, onDeleteImage, resort.id, resort.name],
   );
-  
+
   useEffect(() => {
     setFailedImageUrls(new Set());
     setSelectedImageIndex(0);
@@ -213,494 +181,389 @@ const ResortDetail: React.FC<ResortDetailProps> = ({ resort, onBack, onShare, is
   }, [resort.id]);
 
   useEffect(() => {
-    if (!isGalleryOpen) {
-      return;
-    }
-
-    const previousBodyOverflow = document.body.style.overflow;
+    if (!isGalleryOpen) return;
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-
-    const focusGallery = window.requestAnimationFrame(() => {
-      const closeButton = galleryRef.current?.querySelector<HTMLElement>('[data-gallery-close]');
-      (closeButton ?? galleryRef.current)?.focus();
-    });
-
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeGallery();
-        return;
-      }
-
-      if (event.key === 'ArrowRight') {
-        goToNext(event);
-        return;
-      }
-
-      if (event.key === 'ArrowLeft') {
-        goToPrev(event);
-        return;
-      }
-
-      if (event.key !== 'Tab') {
-        return;
-      }
-
-      const dialog = galleryRef.current;
-      if (!dialog) {
-        return;
-      }
-
-      const focusableElements = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter(element => element.getClientRects().length > 0);
-
-      if (focusableElements.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-
-      const firstElement = focusableElements[0];
-      const lastElement = focusableElements[focusableElements.length - 1];
-
-      if (event.shiftKey && document.activeElement === firstElement) {
-        event.preventDefault();
-        lastElement.focus();
-      } else if (!event.shiftKey && document.activeElement === lastElement) {
-        event.preventDefault();
-        firstElement.focus();
-      }
+      if (event.key === 'Escape') { event.preventDefault(); closeGallery(); }
+      else if (event.key === 'ArrowRight') goToNext(event);
+      else if (event.key === 'ArrowLeft') goToPrev(event);
     };
-
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.cancelAnimationFrame(focusGallery);
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousBodyOverflow;
+      document.body.style.overflow = prevOverflow;
     };
-  }, [isGalleryOpen, closeGallery, goToNext, goToPrev]);
-
-  useEffect(() => {
-    if (selectedImageIndex >= displayedImages.length) {
-      setSelectedImageIndex(Math.max(0, displayedImages.length - 1));
-    }
-  }, [displayedImages.length, selectedImageIndex]);
-
-  useEffect(() => {
-    if (isGalleryOpen && !hasDisplayImages) {
-      closeGallery();
-    }
-  }, [closeGallery, hasDisplayImages, isGalleryOpen]);
+  }, [closeGallery, goToNext, goToPrev, isGalleryOpen]);
 
   const onTouchStart = (e: React.TouchEvent) => {
     didSwipeImageRef.current = false;
     setTouchEnd(0);
     setTouchStart(e.targetTouches[0].clientX);
   };
-
-  const onTouchMove = (e: React.TouchEvent) => {
-    setTouchEnd(e.targetTouches[0].clientX);
-  };
-
+  const onTouchMove = (e: React.TouchEvent) => setTouchEnd(e.targetTouches[0].clientX);
   const onTouchEnd = () => {
     if (!touchStart || !touchEnd) return;
     const distance = touchStart - touchEnd;
-    const isLeftSwipe = distance > minSwipeDistance;
-    const isRightSwipe = distance < -minSwipeDistance;
-
-    if (isLeftSwipe) {
-      didSwipeImageRef.current = true;
-      goToNext();
-    } else if (isRightSwipe) {
-      didSwipeImageRef.current = true;
-      goToPrev();
-    }
-
-    if (isLeftSwipe || isRightSwipe) {
-      window.setTimeout(() => {
-        didSwipeImageRef.current = false;
-      }, 400);
-    }
-    
+    if (distance > minSwipeDistance) { didSwipeImageRef.current = true; goToNext(); }
+    else if (distance < -minSwipeDistance) { didSwipeImageRef.current = true; goToPrev(); }
     setTouchStart(0);
     setTouchEnd(0);
   };
 
   const gridImages = displayedImages.slice(1, 5);
-  const desktopGalleryGridClass = displayedImages.length === 1
-    ? 'md:grid-cols-1 md:grid-rows-1'
-    : displayedImages.length === 2
-      ? 'md:grid-cols-2 md:grid-rows-1'
-      : displayedImages.length === 3
-        ? 'md:grid-cols-3 md:grid-rows-2'
-        : 'md:grid-cols-4 md:grid-rows-2';
-  const desktopMainImageClass = displayedImages.length <= 2
-    ? 'col-span-1 row-span-1'
-    : 'col-span-2 row-span-2';
-
-  const getDesktopThumbnailClass = (index: number) => {
-    if (displayedImages.length === 4 && index === 2) {
-      return 'col-span-2 row-span-1';
-    }
-
-    return 'col-span-1 row-span-1';
-  };
 
   return (
-    <div className="animate-fade-in">
-      <div className="mb-6 flex items-center justify-between gap-4">
+    <div className="animate-fade-in pb-24 sm:pb-28">
+      {/* Top Action Row */}
+      <div className="mb-4 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-[#415466] transition-colors hover:bg-[#EFECE4] hover:text-[#0B253A]"
         >
-          <ArrowLeftIcon className="h-5 w-5" />
-          목록으로 돌아가기
+          <ArrowLeftIcon className="h-4 w-4" />
+          목록으로
         </button>
         <button
           type="button"
           onClick={onShare}
           disabled={isSharePending}
-          aria-label={`${resort.name} 공유`}
-          aria-busy={isSharePending}
           data-testid={`share-resort-detail-${resort.id}`}
-          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 text-sm font-bold text-teal-800 transition-colors hover:border-teal-300 hover:bg-teal-100 disabled:cursor-wait disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 sm:px-4"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#E5E2DA] bg-white px-3.5 text-xs font-bold text-[#0B253A] transition-colors hover:border-[#0A6C74] hover:text-[#0A6C74]"
         >
-          <ShareIcon className="h-5 w-5" />
-          <span>공유</span>
+          <ShareIcon className="h-4 w-4" />
+          링크 공유
         </button>
       </div>
 
-      {isImageEditMode && (
-        <div className="mb-6 rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-900">
-          삭제하려는 이미지를 선택한 뒤 <span className="font-semibold">삭제</span> 버튼을 누르면 해당 이미지가 목록에서 제거되고 URL이 기록됩니다.
-        </div>
-      )}
-
-      <div className="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
-        {/* Image Gallery */}
+      {/* Main Card */}
+      <div className="overflow-hidden rounded-2xl border border-[#E5E2DA] bg-white">
+        {/* Balanced Photo Area (never swallows entire mobile first fold) */}
         <div className="relative" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
-            {hasDisplayImages ? (
+          {hasDisplayImages ? (
             <>
-            {/* Desktop Grid */}
-            <div className={`hidden md:grid md:h-[450px] md:gap-2 ${desktopGalleryGridClass}`}>
-                <div className={`${desktopMainImageClass} group relative overflow-hidden`}>
-                    <button
-                      type="button"
-                      className="h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-teal-400"
-                      onClick={() => handleGalleryOpen(0)}
-                      aria-label={`${resort.name} 첫 번째 이미지 크게 보기`}
-                    >
-                      <img
-                        src={displayedImages[0].url}
-                        alt={`${resort.name_en} main view`}
-                        loading="lazy"
-                        decoding="async"
-                        onError={() => markImageAsFailed(displayedImages[0].url)}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    </button>
-                    {canDeleteImages && (
-                      <button
-                        type="button"
-                        onClick={requestImageDelete(0)}
-                        className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-red-600/90 px-3 py-1.5 text-xs font-semibold text-white shadow-md transition-colors hover:bg-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-                        aria-label={`${resort.name} 첫 번째 이미지 삭제`}
-                        title="이 이미지를 삭제"
-                      >
-                        삭제
-                      </button>
-                    )}
-                </div>
-                {gridImages.map((image, index) => {
-                  const displayIndex = index + 1;
-                  return (
-                    <div
-                      key={`${image.originalIndex}-${image.url}`}
-                      className={`${getDesktopThumbnailClass(index)} group relative overflow-hidden`}
-                    >
-                      <button
-                        type="button"
-                        className="h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-teal-400"
-                        onClick={() => handleGalleryOpen(displayIndex)}
-                        aria-label={`${resort.name} 이미지 ${displayIndex + 1} 크게 보기`}
-                      >
-                        <img
-                          src={image.url}
-                          alt={`${resort.name_en} view ${displayIndex + 1}`}
-                          loading="lazy"
-                          decoding="async"
-                          onError={() => markImageAsFailed(image.url)}
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        />
-                      </button>
-                      {canDeleteImages && (
-                        <button
-                          type="button"
-                          onClick={requestImageDelete(displayIndex)}
-                          className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-full bg-red-600/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-md transition-colors hover:bg-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-                          aria-label={`${resort.name} 이미지 ${displayIndex + 1} 삭제`}
-                          title="이 이미지를 삭제"
-                        >
-                          삭제
-                        </button>
-                      )}
-                      {index === gridImages.length - 1 && displayedImages.length > 5 && (
-                        <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-white font-bold text-lg pointer-events-none">
-                          <GalleryIcon />
-                          <span className="mt-2 text-sm whitespace-nowrap">사진 모두보기 ({displayedImages.length}장)</span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-            {/* Mobile Carousel */}
-            <div className="md:hidden h-64 w-full overflow-hidden relative">
-                <button
-                    type="button"
-                    aria-label={`${resort.name} 이미지 ${safeSelectedImageIndex + 1} 크게 보기`}
-                    className="absolute h-full w-full border-0 bg-transparent p-0"
-                    onClick={() => handleGalleryOpen(safeSelectedImageIndex)}
-                >
-                    <img
-                      src={selectedImage.url}
-                      alt={`${resort.name_en} view ${safeSelectedImageIndex + 1}`}
-                      loading="lazy"
-                      decoding="async"
-                      onError={() => markImageAsFailed(selectedImage.url)}
-                      className="w-full h-full object-cover"
-                    />
-                </button>
-                {canDeleteImages && (
+              {/* Desktop Mosaic */}
+              <div className={`hidden md:grid md:h-[390px] md:gap-1.5 ${
+                displayedImages.length === 1 ? 'md:grid-cols-1' : displayedImages.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-4 md:grid-rows-2'
+              }`}>
+                <div className={`${displayedImages.length <= 2 ? 'col-span-1 row-span-1' : 'col-span-2 row-span-2'} group relative overflow-hidden`}>
                   <button
                     type="button"
-                    onClick={requestImageDelete(safeSelectedImageIndex)}
-                    className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-red-600/90 px-3 py-1.5 text-xs font-semibold text-white shadow-md transition-colors hover:bg-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 z-20"
-                    aria-label={`${resort.name} 현재 이미지 삭제`}
-                    title="현재 이미지를 삭제"
+                    onClick={() => handleGalleryOpen(0)}
+                    className="h-full w-full"
+                    aria-label={`${resort.name} 대표 사진 크게 보기`}
                   >
-                    삭제
+                    <img
+                      src={displayedImages[0].url}
+                      alt={resort.name}
+                      decoding="async"
+                      onError={() => markImageAsFailed(displayedImages[0].url)}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                  </button>
+                  {canDeleteImages && (
+                    <button type="button" onClick={requestImageDelete(0)} className="absolute right-3 top-3 rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white">
+                      삭제
                     </button>
-                )}
-            </div>
-             {displayedImages.length > 1 && (
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/50 text-white text-xs font-semibold px-2 py-1 rounded-full pointer-events-none z-10">
-                    {safeSelectedImageIndex + 1} / {displayedImages.length}
+                  )}
                 </div>
-            )}
-            {displayedImages.length > 1 && (
-              <>
-                <button
-                    type="button"
-                    onClick={(e) => goToPrev(e)}
-                    className="md:hidden absolute left-2 top-1/2 -translate-y-1/2 bg-black/40 text-white p-2 rounded-full hover:bg-black/60 transition-all z-10"
-                    aria-label={`${resort.name} 이전 이미지`}
-                >
-                  <ChevronLeftIcon />
-                </button>
-                <button
-                    type="button"
-                    onClick={(e) => goToNext(e)}
-                    className="md:hidden absolute right-2 top-1/2 -translate-y-1/2 bg-black/40 text-white p-2 rounded-full hover:bg-black/60 transition-all z-10"
-                    aria-label={`${resort.name} 다음 이미지`}
-                >
-                  <ChevronRightIcon />
-                </button>
-              </>
-            )}
-            </>
-            ) : (
-              <div
-                className="relative flex h-64 w-full items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_18%_12%,rgba(255,255,255,0.98),transparent_32%),radial-gradient(circle_at_82%_82%,rgba(45,212,191,0.22),transparent_38%),linear-gradient(145deg,#dff8f5,#eef9ff_55%,#f8fafc)] px-6 text-center md:h-[450px]"
-                role="img"
-                aria-label={`${resort.name} 대표 이미지 없음`}
-              >
-                <span aria-hidden="true" className="absolute -bottom-28 -left-16 h-64 w-[34rem] rounded-[50%] border-[28px] border-white/60" />
-                <span aria-hidden="true" className="absolute -right-20 -top-24 h-64 w-64 rounded-full border-[28px] border-teal-200/35" />
-                <div className="relative flex flex-col items-center gap-3">
-                  <img src="/android-chrome-192x192.png" alt="" className="h-14 w-14 rounded-2xl object-cover opacity-90 shadow-sm md:h-16 md:w-16" />
-                  <p className="font-brand-heading text-lg font-bold text-teal-950 md:text-xl">{resort.name}</p>
-                </div>
+                {gridImages.map((img, idx) => (
+                  <div key={`${img.originalIndex}-${img.url}`} className="group relative overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => handleGalleryOpen(idx + 1)}
+                      className="h-full w-full"
+                      aria-label={`${resort.name} 사진 ${idx + 2} 크게 보기`}
+                    >
+                      <img
+                        src={img.url}
+                        alt={`${resort.name} 사진 ${idx + 2}`}
+                        loading="lazy"
+                        decoding="async"
+                        onError={() => markImageAsFailed(img.url)}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    </button>
+                    {idx === gridImages.length - 1 && displayedImages.length > 5 && (
+                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#0B253A]/55 text-white">
+                        <GalleryIcon />
+                        <span className="mt-1.5 text-xs font-bold">사진 모두 보기 ({displayedImages.length}장)</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
-            )}
+
+              {/* Mobile Compact Photo */}
+              <div className="relative h-56 w-full overflow-hidden sm:h-72 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => handleGalleryOpen(safeSelectedImageIndex)}
+                  className="h-full w-full"
+                  aria-label={`${resort.name} 사진 크게 보기`}
+                >
+                  <img
+                    src={selectedImage.url}
+                    alt={`${resort.name} 사진 ${safeSelectedImageIndex + 1}`}
+                    decoding="async"
+                    onError={() => markImageAsFailed(selectedImage.url)}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+                {displayedImages.length > 1 && (
+                  <>
+                    <button type="button" onClick={goToPrev} aria-label="이전 사진" className="absolute left-2.5 top-1/2 -translate-y-1/2 rounded-full bg-black/45 p-2 text-white">
+                      <ChevronLeftIcon />
+                    </button>
+                    <button type="button" onClick={goToNext} aria-label="다음 사진" className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full bg-black/45 p-2 text-white">
+                      <ChevronRightIcon />
+                    </button>
+                    <span className="pointer-events-none absolute bottom-2.5 right-3 rounded-full bg-[#0B253A]/75 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+                      {safeSelectedImageIndex + 1} / {displayedImages.length}
+                    </span>
+                  </>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="flex h-52 items-center justify-center bg-[#EDF6F6] text-center">
+              <p className="font-brand-heading text-lg text-[#0B253A]">{resort.name}</p>
+            </div>
+          )}
         </div>
+
         {primaryImageCredit && (
-          <div className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-[11px] leading-4 text-slate-500 md:px-6">
-            <span>{getImageCreditText(primaryImageCredit)}</span>
-            <a
-              href={primaryImageCredit.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ml-1 font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-950"
-            >
+          <div className="border-t border-[#EFECE4] bg-[#FAF9F6] px-4 py-1.5 text-[11px] text-[#607182] sm:px-6">
+            {getImageCreditText(primaryImageCredit)}{' '}
+            <a href={primaryImageCredit.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline">
               출처
             </a>
           </div>
         )}
-        
-        <div className="p-4 sm:p-6 md:p-8">
-          {/* Header */}
-          <div className="mb-6">
-            <h1 className="text-3xl md:text-4xl font-extrabold leading-tight text-gray-900">{resort.name}</h1>
-            <p className="mt-0.5 text-lg leading-6 text-gray-500">{resort.name_en}</p>
-            <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-              <p className="text-gray-700 font-semibold">{resort.brand}</p>
-              {resort.homepageUrl && (
-                <a
-                  href={resort.homepageUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`${resort.name} 공식 홈페이지 새 창에서 열기`}
-                  className="inline-flex items-center gap-2 text-cyan-600 hover:text-cyan-800 font-semibold text-sm"
-                >
-                  공식 홈페이지 <LinkIcon className="h-4 w-4" />
+
+        <div className="p-5 sm:p-7">
+          {/* Header Identity */}
+          <div className="flex flex-col gap-3 border-b border-[#EFECE4] pb-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-[#607182]">{resort.brand}</span>
+                <span className="text-xs text-[#CFC9BC]">·</span>
+                <span className="text-xs text-[#607182]">{resort.location}</span>
+                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${evidence.badgeClassName}`}>
+                  {evidence.label}
+                </span>
+              </div>
+              <h1 className="font-brand-heading mt-1.5 text-2xl text-[#0B253A] sm:text-3xl">
+                {resort.name}
+              </h1>
+              <p className="mt-0.5 text-sm text-[#607182]">{resort.name_en}</p>
+            </div>
+            {resort.homepageUrl && (
+              <a
+                href={resort.homepageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-fit items-center gap-1.5 text-xs font-bold text-[#0A6C74] underline underline-offset-4 hover:text-[#0B253A]"
+              >
+                공식 홈페이지 확인 <LinkIcon className="h-3.5 w-3.5" />
+              </a>
+            )}
+          </div>
+
+          {/* 1. Decision Card: Examine if / Verify before deciding */}
+          <section className="my-6 grid gap-4 md:grid-cols-2" aria-labelledby={`resort-decision-${resort.id}`}>
+            <h2 id={`resort-decision-${resort.id}`} className="sr-only">{resort.name} 핵심 판단 포인트</h2>
+            <div className="rounded-2xl border border-[#0A6C74]/20 bg-[#EDF6F6]/55 p-4 sm:p-5">
+              <h3 className="text-sm font-bold text-[#0A5A61]">이 조건이면 살펴볼 만해요</h3>
+              <ul className="mt-3 space-y-2 text-sm leading-6 text-[#253849]">
+                {notes.fitPoints.map((point, idx) => (
+                  <li key={idx} className="flex gap-2">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0A6C74]" />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:p-5">
+              <h3 className="text-sm font-bold text-amber-900">결정 전에 확인하세요</h3>
+              <ul className="mt-3 space-y-2 text-sm leading-6 text-[#3C4652]">
+                {notes.checkPoints.map((point, idx) => (
+                  <li key={idx} className="flex gap-2">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600" />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+
+          {/* 2. Price Scope Clarity Card */}
+          <section className="mb-6 rounded-2xl border border-[#E5E2DA] bg-[#FAF9F6] p-4 sm:p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#0B253A]">참고가 범위와 별도 비용</h2>
+              <span className="text-[11px] text-[#607182]">
+                원화 환산: 1 USD = {REFERENCE_EXCHANGE_RATE_KRW.toLocaleString()}원 참고
+              </span>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-[#E5E2DA] bg-white p-3.5">
+                <p className="text-xs font-semibold text-[#607182]">4박 2인 리조트 참고가 (AI)</p>
+                <p className="mt-1 text-xl font-extrabold tabular-nums text-[#0B253A]">
+                  {formatUsd(resort.price)}
+                </p>
+                <p className="text-xs font-semibold text-[#0A6C74]">{formatKrwApprox(resort.price)}</p>
+              </div>
+              <div className="rounded-xl border border-[#E5E2DA] bg-white p-3.5">
+                <p className="text-xs font-semibold text-[#607182]">공항 왕복 이동비 (별도)</p>
+                <p className="mt-1 text-lg font-extrabold tabular-nums text-[#0B253A]">
+                  {transfer.costPerPerson > 0 ? `1인 ${formatUsd(transfer.costPerPerson)}` : '견적 확인 필요'}
+                </p>
+                {transfer.costCouple > 0 && (
+                  <p className="text-xs text-[#5A6B7B]">
+                    2인 합계 {formatUsd(transfer.costCouple)} ({formatKrwApprox(transfer.costCouple)})
+                  </p>
+                )}
+              </div>
+              <div className="rounded-xl border border-[#E5E2DA] bg-white p-3.5">
+                <p className="text-xs font-semibold text-[#607182]">참고가에 미포함</p>
+                <p className="mt-1 text-sm font-bold text-[#0B253A]">국제선 항공권 · 객실 업그레이드</p>
+                <p className="mt-0.5 text-xs text-[#5A6B7B]">시즌·개인풀 객실·세금에 따라 견적 상이</p>
+              </div>
+            </div>
+          </section>
+
+          {/* 3. Transfer Path Timeline */}
+          <section className="mb-7 rounded-2xl border border-[#E5E2DA] bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#0B253A]">말레 공항 → 리조트 이동 경로</h2>
+              {resort.transportation !== TransportationType.Boat && (
+                <a href="/flight-guide/" className="text-xs font-bold text-[#0A6C74] underline underline-offset-4">
+                  도착 시간별 연결 가이드 →
                 </a>
               )}
             </div>
-          </div>
-
-          <section
-            className="mb-6 overflow-hidden rounded-2xl border border-teal-100 bg-gradient-to-br from-teal-50/80 via-white to-sky-50/60"
-            aria-labelledby={`resort-overview-title-${resort.id}`}
-          >
-            <div className="border-b border-teal-100 px-4 py-4 sm:px-6">
-              <h2 id={`resort-overview-title-${resort.id}`} className="font-brand-heading text-xl font-bold text-slate-950 sm:text-2xl">
-                {resort.name} 한눈에 보기
-              </h2>
-            </div>
-            <div className="grid gap-4 px-4 py-5 sm:px-6 md:grid-cols-2">
-              <div>
-                <h3 className="text-sm font-extrabold text-teal-800">추천</h3>
-                <p className="mt-2 text-base leading-7 text-slate-700">{recommendationText}</p>
+            <div className="mt-3.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-xs font-bold text-[#0B253A]">
+                말레 공항 (MLE)
               </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-amber-800">예약 전 확인</h3>
-                <p className="mt-2 text-base leading-7 text-slate-700">{travelCheckText}</p>
+              <div className="flex flex-1 items-center gap-2 px-1">
+                <span className="h-px flex-1 bg-[#CFC9BC]" />
+                <span className="rounded-full border border-[#0A6C74]/25 bg-[#EDF6F6] px-3 py-1 text-xs font-bold text-[#0A5A61]">
+                  {transfer.modeLabel} · 약 {transfer.minutes}분
+                </span>
+                <span className="h-px flex-1 bg-[#CFC9BC]" />
+              </div>
+              <div className="rounded-xl border border-[#0A6C74]/30 bg-[#0B253A] px-3.5 py-2.5 text-xs font-bold text-white">
+                {resort.name}
               </div>
             </div>
-            <dl className="grid grid-cols-3 border-t border-teal-100 bg-white/70 text-center">
-              <div className="min-w-0 px-2 py-3 sm:px-4">
-                <dt className="text-xs font-semibold text-slate-500">4박 2인 참고가</dt>
-                <dd className="mt-1 truncate text-base font-extrabold text-teal-700 sm:text-lg">${resort.price.toLocaleString()}</dd>
-              </div>
-              <div className="min-w-0 border-x border-teal-100 px-2 py-3 sm:px-4">
-                <dt className="text-xs font-semibold text-slate-500">평점</dt>
-                <dd className="mt-1 text-base font-extrabold text-slate-900 sm:text-lg">{resort.rating.toFixed(1)} / 5</dd>
-              </div>
-              <div className="min-w-0 px-2 py-3 sm:px-4">
-                <dt className="text-xs font-semibold text-slate-500">수중환경</dt>
-                <dd className="mt-1 text-base font-extrabold text-slate-900 sm:text-lg">{resort.snorkelingQuality} / 5</dd>
-              </div>
-            </dl>
+            <p className="mt-3 text-xs leading-5 text-[#5A6B7B]">
+              {transfer.waitCaution} {transfer.flightConnectionNote}
+            </p>
           </section>
 
-          <p className="mb-8 rounded-lg border border-teal-100 bg-teal-50 px-4 py-3 text-sm leading-6 text-teal-900">
-            비교용 참고가입니다. 항공권과 리조트 이동비는 별도이며 시즌·세금·환율에 따라 실제 견적이 달라질 수 있습니다.
-          </p>
-
+          {/* 4. Review Summary & Editor Review */}
           <ResortReviewSummary resortId={resort.id} resortName={resort.name} summary={resort.reviewSummary} variant="detail" />
-
           <ResortEditorReview resortId={resort.id} review={resort.editorReview} />
 
-          <section className="mb-8 rounded-xl border border-teal-200 bg-gradient-to-br from-teal-50 to-white p-4 shadow-sm shadow-slate-900/5 sm:flex sm:items-center sm:justify-between sm:gap-5 sm:p-5">
-            <div>
-              <h2 className="font-brand-heading text-lg text-slate-950">이 리조트로 실제 견적 확인하기</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">
-                같은 일정·객실·식사 조건의 요청문을 만든 뒤 2~3곳의 총액을 비교해 보세요.
-              </p>
+          {/* 5. Structured Specs & Facilities */}
+          <section className="mb-7 grid gap-6 md:grid-cols-2">
+            <div className="rounded-2xl border border-[#E5E2DA] bg-white p-5">
+              <h2 className="font-brand-heading text-base text-[#0B253A]">기본 스펙</h2>
+              <dl className="mt-2">
+                <SpecRow label="수중환경 참고점수" value={`${resort.snorkelingQuality} / 5`} note="라군 색감은 사진·후기 별도 확인" />
+                <SpecRow label="참고 평점" value={`${resort.rating.toFixed(1)} / 5.0`} />
+                <SpecRow label="위치(환초)" value={resort.location} />
+                <SpecRow label="오픈 / 리노베이션" value={`${resort.openYear}${resort.renovationYear ? ` / ${resort.renovationYear}` : ''}`} />
+                <SpecRow label="레스토랑 / 바 / 수영장" value={`${resort.restaurants}곳 / ${resort.bars}곳 / ${resort.pools}곳`} note="올인클루시브 포함 레스토랑 범위는 견적 확인" />
+                <SpecRow label="스파 브랜드" value={resort.spaBrand || '정보 없음'} />
+              </dl>
             </div>
-            <a
-              href={`/quote-comparison/?resorts=${encodeURIComponent(resort.name)}`}
-              onClick={() => trackEvent('quote_cta_click', {
-                cta_placement: 'resort_detail_after_review',
-                resort_id: resort.id,
-                resort_name: resort.name,
-              })}
-              className="mt-3 inline-flex min-h-12 w-full shrink-0 touch-manipulation items-center justify-center rounded-lg bg-teal-700 px-5 py-3 text-sm font-extrabold text-white transition hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/30 sm:mt-0 sm:w-auto"
-            >
-              동일 조건 견적 받기
-            </a>
-          </section>
 
-          <section className="mb-8" aria-labelledby={`resort-facts-title-${resort.id}`}>
-            <h2 id={`resort-facts-title-${resort.id}`} className="mb-4 font-brand-heading text-xl font-bold text-slate-950 sm:text-2xl">
-              기본 정보
-            </h2>
-            <div className="grid grid-cols-2 gap-2 sm:gap-4 md:grid-cols-4">
-              <InfoCard icon={<StarIcon />} title="평점">
-                  {resort.rating.toFixed(1)} / 5.0
-              </InfoCard>
-              <InfoCard icon={<StarIcon />} title="수중환경">
-                  {resort.snorkelingQuality} / 5
-              </InfoCard>
-              <InfoCard icon={<DollarIcon />} title="4박 2인 참고가">
-                  ${resort.price.toLocaleString()}
-              </InfoCard>
-              <InfoCard icon={<TransportationIcon type={resort.transportation} />} title="이동수단">
-                  {getTransportationLabel(resort.transportation)}
-              </InfoCard>
-              <InfoCard icon={<ClockIcon />} title="이동시간">
-                  {resort.travelTime}분
-              </InfoCard>
-              <InfoCard icon={<DollarIcon />} title="이동비 1인">
-                  ${resort.travelCost.toLocaleString()}
-              </InfoCard>
-              <InfoCard icon={<LocationPinIcon />} title="위치">
-                  {resort.location}
-              </InfoCard>
-              <InfoCard icon={<CalendarIcon />} title="오픈/리뉴얼">
-                  {resort.openYear}{resort.renovationYear && ` / ${resort.renovationYear}`}
-              </InfoCard>
+            <div className="rounded-2xl border border-[#E5E2DA] bg-white p-5">
+              <h2 className="font-brand-heading text-base text-[#0B253A]">보유 객실·시설 여부</h2>
+              <p className="mt-1 text-xs text-[#607182]">리조트 전체 기준 보유 여부이며, 기본 참고가 객실 포함 여부와 다를 수 있어요.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <AmenityPill label="워터빌라" value={resort.hasWaterVilla} />
+                <AmenityPill label="비치빌라" value={resort.hasBeachVilla} />
+                <AmenityPill label="개인풀" value={resort.hasPrivatePool} />
+                <AmenityPill label="패밀리룸" value={resort.hasFamilyRoom} />
+                <AmenityPill label="키즈클럽" value={resort.hasKidsClub} />
+              </div>
+
+              {resort.roomTypes.length > 0 && (
+                <div className="mt-4 border-t border-[#EFECE4] pt-4">
+                  <h3 className="text-xs font-bold text-[#607182]">등록된 객실 타입 ({resort.roomTypes.length})</h3>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {resort.roomTypes.map(type => (
+                      <span key={type} className="rounded-full border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-[#415466]">
+                        {type}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </section>
-
-          {/* Details & Amenities */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div>
-                <h3 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">시설</h3>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4">
-                    <InfoCard icon={<RestaurantIcon />} title="레스토랑">{resort.restaurants}개</InfoCard>
-                    <InfoCard icon={<RestaurantIcon />} title="바">{resort.bars}개</InfoCard>
-                    <InfoCard icon={<RestaurantIcon />} title="수영장">{resort.pools}개</InfoCard>
-                </div>
-                 <div className="mt-4">
-                    <InfoCard icon={<RestaurantIcon />} title="스파 브랜드">{resort.spaBrand}</InfoCard>
-                </div>
-            </div>
-            <div>
-                <h3 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">객실 및 시설</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <AmenityItem icon={<CheckCircleIcon />} label="비치빌라" value={resort.hasBeachVilla} />
-                    <AmenityItem icon={<CheckCircleIcon />} label="워터빌라" value={resort.hasWaterVilla} />
-                    <AmenityItem icon={<CheckCircleIcon />} label="개인풀" value={resort.hasPrivatePool} />
-                    <AmenityItem icon={<CheckCircleIcon />} label="패밀리룸" value={resort.hasFamilyRoom} />
-                    <AmenityItem icon={<KidsClubIcon />} label="키즈클럽" value={resort.hasKidsClub} />
-                </div>
-            </div>
-          </div>
-          
-          {/* Room Types */}
-          <div className="mt-8">
-            <h3 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2">객실 타입</h3>
-            <div className="flex flex-wrap gap-3">
-              {resort.roomTypes.map(type => (
-                <span key={type} className="px-4 py-2 bg-blue-100 text-blue-800 text-sm font-semibold rounded-full">
-                  {type}
-                </span>
-              ))}
-            </div>
-          </div>
-
         </div>
       </div>
-       {isGalleryOpen && selectedImage && (
-        <div 
+
+      {/* Single Sticky Bottom Action Bar (non-overlapping) */}
+      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#E5E2DA] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(11,37,58,0.08)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="hidden min-w-0 sm:block">
+            <p className="truncate text-sm font-bold text-[#0B253A]">{resort.name}</p>
+            <p className="text-xs text-[#607182] tabular-nums">
+              4박 참고가 {formatUsd(resort.price)} ({formatKrwApprox(resort.price)}) · 이동비 별도
+            </p>
+          </div>
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <button
+              type="button"
+              onClick={() => onToggleShortlist(resort.id)}
+              disabled={!canShortlist}
+              className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 sm:flex-none sm:px-5 ${
+                isShortlisted
+                  ? 'border border-[#0A6C74] bg-[#EDF6F6] text-[#0A5A61] hover:bg-[#DFEFEF]'
+                  : 'bg-[#0A6C74] text-white hover:bg-[#085960]'
+              }`}
+            >
+              {isShortlisted && <CheckCircleIcon className="h-4 w-4" />}
+              {isShortlisted ? '후보 담김 (제거)' : '+ 후보에 담기'}
+            </button>
+
+            {shortlistCount >= 2 ? (
+              <button
+                type="button"
+                onClick={onOpenCompare}
+                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-[#0B253A] px-4 text-sm font-bold text-white transition-colors hover:bg-[#163A57] sm:flex-none sm:px-5"
+              >
+                후보 비교 ({shortlistCount})
+              </button>
+            ) : (
+              <a
+                href={quoteHref}
+                onClick={() => trackEvent('quote_cta_click', {
+                  cta_placement: 'resort_detail_sticky',
+                  resort_id: resort.id,
+                  resort_name: resort.name,
+                })}
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#D8D3C8] bg-[#FAF9F6] px-4 text-sm font-bold text-[#0B253A] hover:border-[#0B253A]"
+              >
+                견적 준비
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Fullscreen Image Lightbox */}
+      {isGalleryOpen && selectedImage && (
+        <div
           ref={galleryRef}
-          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B253A]/90 p-4"
           onClick={closeGallery}
           role="dialog"
           aria-modal="true"
@@ -708,73 +571,32 @@ const ResortDetail: React.FC<ResortDetailProps> = ({ resort, onBack, onShare, is
           tabIndex={-1}
         >
           <h2 id={galleryTitleId} className="sr-only">{resort.name} 이미지 갤러리</h2>
-          <button 
+          <button
             type="button"
             onClick={closeGallery}
-            className="absolute right-4 top-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white hover:bg-black/55 hover:text-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            aria-label={`${resort.name} 이미지 갤러리 닫기`}
-            data-gallery-close
+            className="absolute right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-black/40 text-white hover:bg-black/60"
+            aria-label="갤러리 닫기"
           >
-            <XIcon className="h-8 w-8" />
+            <XIcon className="h-6 w-6" />
           </button>
-
           {displayedImages.length > 1 && (
             <>
-              <button
-                type="button"
-                onClick={goToPrev}
-                className="absolute left-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 text-white transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:left-4"
-                aria-label={`${resort.name} 이전 이미지`}
-              >
-                <ChevronLeftIcon className="h-8 w-8" />
+              <button type="button" onClick={goToPrev} aria-label="이전 사진" className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-3 text-white hover:bg-black/60">
+                <ChevronLeftIcon />
               </button>
-              <button
-                type="button"
-                onClick={goToNext}
-                className="absolute right-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/35 text-white transition-colors hover:bg-black/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:right-4"
-                aria-label={`${resort.name} 다음 이미지`}
-              >
-                <ChevronRightIcon className="h-8 w-8" />
+              <button type="button" onClick={goToNext} aria-label="다음 사진" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-3 text-white hover:bg-black/60">
+                <ChevronRightIcon />
               </button>
             </>
           )}
-
-          {canDeleteImages && (
-            <button
-              type="button"
-              onClick={requestImageDelete(safeSelectedImageIndex)}
-              className="absolute top-16 right-4 inline-flex items-center gap-2 rounded-full bg-red-600/90 px-4 py-2 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-              aria-label={`${resort.name} 갤러리 이미지 삭제`}
-              title="현재 이미지를 삭제"
-            >
-              삭제
-            </button>
-          )}
-
-          <div
-            className="relative flex max-h-[calc(100dvh-2rem)] max-w-[90vw] flex-col items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={selectedImage.url}
-              alt={`${resort.name} 리조트 이미지 ${safeSelectedImageIndex + 1}`}
-              onError={() => markImageAsFailed(selectedImage.url)}
-              className="max-h-[calc(100dvh-6.5rem)] max-w-full rounded-lg object-contain"
-            />
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/50 text-white text-sm font-semibold px-3 py-1 rounded-full">
-              {safeSelectedImageIndex + 1} / {displayedImages.length}
-            </div>
-            {selectedImageCredit && (
-              <a
-                href={selectedImageCredit.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 max-w-[90vw] text-center text-xs font-medium text-white/80 underline decoration-white/40 underline-offset-2 hover:text-white"
-                onClick={(event) => event.stopPropagation()}
-              >
-                {getImageCreditText(selectedImageCredit)}
-              </a>
-            )}
+          <img
+            src={selectedImage.url}
+            alt={`${resort.name} 사진 ${safeSelectedImageIndex + 1}`}
+            onClick={e => e.stopPropagation()}
+            className="max-h-[85vh] max-w-full rounded-lg object-contain"
+          />
+          <div className="pointer-events-none absolute bottom-5 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white">
+            {safeSelectedImageIndex + 1} / {displayedImages.length}
           </div>
         </div>
       )}

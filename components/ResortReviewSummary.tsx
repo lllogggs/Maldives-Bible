@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ResortReviewPoint, ResortReviewSummary as ResortReviewSummaryData } from '../types';
+import { getEvidenceMeta } from '../utils/resortInsights';
 
 interface ResortReviewSummaryProps {
   resortId: number;
@@ -20,7 +21,6 @@ const cleanPoints = (points: ResortReviewPoint[] | undefined) =>
 
 const formatDate = (value?: string) => {
   if (!value) return null;
-
   const normalizedValue = /^\d{8}$/.test(value)
     ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`
     : value;
@@ -47,63 +47,34 @@ const isSafeSourceUrl = (value: string) => {
   }
 };
 
-type ReviewTone = 'positive' | 'negative' | 'neutral';
-
-const SentimentEmoji: React.FC<{ tone: Exclude<ReviewTone, 'neutral'> }> = ({ tone }) => (
-  <>
-    <span aria-hidden="true" className="shrink-0 pt-px text-base leading-none">
-      {tone === 'positive' ? '😊' : '😢'}
-    </span>
-    <span className="sr-only">{tone === 'positive' ? '긍정 의견: ' : '부정 의견: '}</span>
-  </>
-);
-
-const CompactPoint: React.FC<{
-  point: ResortReviewPoint;
-  tone: ReviewTone;
-}> = ({ point, tone }) => (
-  <li className="flex min-w-0 items-start gap-2 text-sm leading-5 text-slate-700">
-    {tone !== 'neutral' && <SentimentEmoji tone={tone} />}
-    <span className="line-clamp-2 min-w-0 flex-1">{point.text}</span>
-  </li>
-);
-
-const DetailPoint: React.FC<{ point: ResortReviewPoint; tone: ReviewTone }> = ({ point, tone }) => (
-  <li className="flex items-start gap-2.5 text-sm leading-6 text-slate-700">
-    {tone !== 'neutral' && <SentimentEmoji tone={tone} />}
-    <span className="min-w-0 flex-1">{point.text}</span>
-  </li>
-);
-
 const ReviewSources: React.FC<{
   sources: ResortReviewSummaryData['sources'];
 }> = ({ sources = [] }) => {
   if (sources.length === 0) return null;
 
   return (
-    <details className="mt-3 border-t border-teal-100 pt-3">
-      <summary className="min-h-11 cursor-pointer py-2 text-sm font-bold text-teal-800 focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500">
-        실제 후기 원문 {sources.length}개
+    <details className="mt-4 border-t border-[#EFECE4] pt-3.5">
+      <summary className="min-h-11 cursor-pointer py-2 text-sm font-bold text-[#0A6C74] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A6C74]">
+        실제 후기 원문 {sources.length}건 확인하기
       </summary>
       <ul className="mt-2 grid gap-2 sm:grid-cols-2">
         {sources.map((source, index) => {
           const publishedAt = formatDate(source.publishedAt);
-
           return (
             <li
               key={`${source.url}-${index}`}
-              className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2.5"
+              className="min-w-0 rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5"
             >
               <a
                 href={source.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="line-clamp-2 text-sm font-semibold leading-5 text-slate-800 underline decoration-slate-300 underline-offset-2 hover:text-teal-700"
+                className="line-clamp-2 text-sm font-semibold leading-5 text-[#0B253A] underline decoration-[#CFC9BC] underline-offset-2 hover:text-[#0A6C74]"
               >
                 {source.title}
               </a>
               {(source.blogName || publishedAt) && (
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-[#607182]">
                   {source.blogName}
                   {source.blogName && publishedAt && <span aria-hidden="true"> · </span>}
                   {publishedAt}
@@ -117,7 +88,12 @@ const ReviewSources: React.FC<{
   );
 };
 
-const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({ resortId, resortName, summary, variant }) => {
+const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
+  resortId,
+  resortName,
+  summary,
+  variant,
+}) => {
   const [detailState, setDetailState] = useState({ resortId, summary });
 
   useEffect(() => {
@@ -150,116 +126,126 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({ resortId, res
 
   const activeSummary =
     variant === 'detail' ? (detailState.resortId === resortId ? detailState.summary : summary) : summary;
-  if (!activeSummary) return null;
+  const evidence = getEvidenceMeta(activeSummary);
 
-  const pros = cleanPoints(activeSummary.pros);
-  const cons = cleanPoints(activeSummary.cons);
-  const neutral = cleanPoints(activeSummary.neutral);
-  const rawSourceCount = Number(activeSummary.sourceCount);
-  const sourceCount = Number.isFinite(rawSourceCount) ? Math.max(0, Math.floor(rawSourceCount)) : 0;
+  const pros = cleanPoints(activeSummary?.pros);
+  const cons = cleanPoints(activeSummary?.cons);
+  const neutral = cleanPoints(activeSummary?.neutral);
   const hasReviewPoints = pros.length > 0 || cons.length > 0 || neutral.length > 0;
-  if (!hasReviewPoints && sourceCount === 0) return null;
 
   if (variant === 'compact') {
-    const compactPoints: Array<{ point: ResortReviewPoint; tone: ReviewTone }> = [];
-    if (pros[0]) compactPoints.push({ point: pros[0], tone: 'positive' });
-    if (cons[0]) compactPoints.push({ point: cons[0], tone: 'negative' });
-    if (neutral[0] && compactPoints.length < 2) compactPoints.push({ point: neutral[0], tone: 'neutral' });
-    for (const point of [...pros.slice(1), ...cons.slice(1), ...neutral.slice(1)]) {
-      if (compactPoints.length >= 2) break;
-      compactPoints.push({
-        point,
-        tone: pros.includes(point) ? 'positive' : cons.includes(point) ? 'negative' : 'neutral',
-      });
-    }
-
+    if (!hasReviewPoints) return null;
+    const items = [
+      ...(pros[0] ? [{ label: '호평', text: pros[0].text, cls: 'text-[#0A6C74]' }] : []),
+      ...(cons[0] ? [{ label: '주의', text: cons[0].text, cls: 'text-[#9A5B13]' }] : []),
+    ];
     return (
-      <section
-        className={`mt-3 rounded-xl border border-teal-100 bg-gradient-to-br from-teal-50/90 to-sky-50/60 px-3 py-3 ${hasReviewPoints ? 'min-h-[7.75rem]' : ''}`}
-        aria-label={`${resortName} 실제 후기`}
-      >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h4 className="text-sm font-extrabold tracking-tight text-teal-950">실제 후기</h4>
-          {sourceCount > 0 && (
-            <span className="shrink-0 text-xs font-semibold text-slate-500">검증 후기 {sourceCount}개</span>
-          )}
+      <section className="mt-3 rounded-xl bg-[#FAF9F6] p-3 text-xs" aria-label={`${resortName} 실제 후기`}>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="font-bold text-[#0B253A]">실제 후기</span>
+          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${evidence.badgeClassName}`}>
+            {evidence.shortLabel}
+          </span>
         </div>
-        {compactPoints.length > 0 && (
-          <ul className="space-y-2">
-            {compactPoints.map(({ point, tone }, index) => (
-              <CompactPoint key={`${tone}-${index}-${point.text}`} point={point} tone={tone} />
-            ))}
-          </ul>
-        )}
+        <ul className="space-y-1">
+          {items.map((item, idx) => (
+            <li key={idx} className="line-clamp-2 text-[#415466]">
+              <strong className={`mr-1 ${item.cls}`}>{item.label}</strong>
+              {item.text}
+            </li>
+          ))}
+        </ul>
       </section>
     );
   }
 
-  const sources = (Array.isArray(activeSummary.sources) ? activeSummary.sources : []).filter(
+  const sources = (Array.isArray(activeSummary?.sources) ? activeSummary.sources : []).filter(
     source => source && typeof source.title === 'string' && source.title.trim() && isSafeSourceUrl(source.url)
   );
-  const reviewedAt = formatDate(activeSummary.reviewedAt);
+  const reviewedAt = formatDate(activeSummary?.reviewedAt);
   const detailSectionCount = [pros, cons, neutral].filter(points => points.length > 0).length;
 
   return (
     <section
-      className="mb-8 rounded-2xl border border-teal-100 bg-gradient-to-br from-teal-50/80 via-white to-sky-50/70 p-4 sm:p-6"
+      className="mb-7 rounded-2xl border border-[#E5E2DA] bg-white p-5 sm:p-6"
       aria-labelledby={`review-summary-title-${resortId}`}
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-extrabold tracking-[0.08em] text-teal-700">여행자 후기</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-bold tracking-[0.08em] text-[#0A6C74]">실제 여행자 후기 근거</p>
+            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${evidence.badgeClassName}`}>
+              {evidence.label}
+            </span>
+          </div>
           <h2
             id={`review-summary-title-${resortId}`}
-            className="mt-1 font-brand-heading text-xl font-bold text-slate-950 sm:text-2xl"
+            className="font-brand-heading mt-1.5 text-xl text-[#0B253A]"
           >
-            {hasReviewPoints ? '실제 후기 요약' : '실제 후기'}
+            {hasReviewPoints ? '실후기에서 반복된 포인트' : '실후기 수집 현황'}
           </h2>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-5 text-slate-500">
-          {sourceCount > 0 && <span className="font-semibold">검증 후기 {sourceCount}개</span>}
-          {reviewedAt && <span>{reviewedAt} 후기 기준</span>}
-        </div>
+        {reviewedAt && (
+          <p className="text-xs text-[#607182]">{reviewedAt} 기준</p>
+        )}
       </div>
 
-      {hasReviewPoints && (
+      <p className="mt-2 text-xs leading-5 text-[#5A6B7B]">{evidence.description}</p>
+
+      {hasReviewPoints ? (
         <div className={`mt-4 grid gap-3 ${detailSectionCount > 1 ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
-        {pros.length > 0 && (
-          <div className="rounded-xl border border-teal-100 bg-white/85 p-4">
-            <h3 className="text-sm font-extrabold text-teal-900">😊 긍정 의견</h3>
-            <ul className="mt-3 space-y-2.5">
-              {pros.map((point, index) => (
-                <DetailPoint key={`pro-${index}-${point.text}`} point={point} tone="positive" />
-              ))}
-            </ul>
-          </div>
-        )}
-        {cons.length > 0 && (
-          <div className="rounded-xl border border-amber-100 bg-white/85 p-4">
-            <h3 className="text-sm font-extrabold text-amber-900">😢 부정 의견</h3>
-            <ul className="mt-3 space-y-2.5">
-              {cons.map((point, index) => (
-                <DetailPoint key={`con-${index}-${point.text}`} point={point} tone="negative" />
-              ))}
-            </ul>
-          </div>
-        )}
-        {neutral.length > 0 && (
-          <div className="rounded-xl border border-slate-200 bg-white/85 p-4">
-            <h3 className="text-sm font-extrabold text-slate-800">정보</h3>
-            <ul className="mt-3 space-y-2.5">
-              {neutral.map((point, index) => (
-                <DetailPoint key={`neutral-${index}-${point.text}`} point={point} tone="neutral" />
-              ))}
-            </ul>
-          </div>
-        )}
+          {pros.length > 0 && (
+            <div className="rounded-xl border border-[#0A6C74]/20 bg-[#EDF6F6]/45 p-4">
+              <h3 className="text-sm font-bold text-[#0A5A61]">긍정적으로 언급된 점</h3>
+              <ul className="mt-2.5 space-y-2 text-sm leading-6 text-[#2E4152]">
+                {pros.map((point, index) => (
+                  <li key={`pro-${index}`} className="flex gap-2">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0A6C74]" />
+                    <span>{point.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {cons.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+              <h3 className="text-sm font-bold text-amber-900">아쉬움 · 주의점으로 언급된 점</h3>
+              <ul className="mt-2.5 space-y-2 text-sm leading-6 text-[#3F4A56]">
+                {cons.map((point, index) => (
+                  <li key={`con-${index}`} className="flex gap-2">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600" />
+                    <span>{point.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {neutral.length > 0 && (
+            <div className="rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] p-4">
+              <h3 className="text-sm font-bold text-[#0B253A]">참고 정보</h3>
+              <ul className="mt-2.5 space-y-2 text-sm leading-6 text-[#415466]">
+                {neutral.map((point, index) => (
+                  <li key={`neutral-${index}`} className="flex gap-2">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#607182]" />
+                    <span>{point.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="mt-4 rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-4 text-sm leading-6 text-[#5A6B7B]">
+          아직 요약할 만큼의 한국어 실후기가 충분히 쌓이지 않았습니다. 후기가 적다고 리조트 품질이 낮다는 뜻은 아니니,
+          객실·이동·올인클루시브 포함 범위를 여행사 견적과 공식 홈페이지에서 직접 확인해 주세요.
         </div>
       )}
 
-      {hasReviewPoints && (
-        <p className="mt-4 text-xs leading-5 text-slate-500">
-          투숙 시기·객실 유형에 따라 체감은 달라질 수 있어요.
+      {hasReviewPoints && cons.length === 0 && (
+        <p className="mt-3 text-xs leading-5 text-[#607182]">
+          수집된 후기에서 뚜렷한 단점이 집계되지 않았다고 단점이 없는 것은 아닙니다. 투숙 시즌과 객실 타입에 따라 체감이 달라질 수 있어요.
         </p>
       )}
 
