@@ -1630,11 +1630,6 @@ const travelAgencies = [
     kakao: 'https://pf.kakao.com/_UZNxgd',
   },
   {
-    name: '리얼몰디브',
-    website: 'https://realmaldives.co.kr',
-    kakao: 'https://pf.kakao.com/_NcnxaG',
-  },
-  {
     name: '트레비아',
     website: 'https://www.trevia.co.kr',
     kakao: 'https://pf.kakao.com/_xixjNQl',
@@ -1755,7 +1750,7 @@ const buildQuoteComparisonContent = () => {
     </section>
     <section class="seo-static__section" aria-labelledby="agency-list-title">
       <h2 id="agency-list-title">등록된 몰디브 여행사 목록</h2>
-      <p>다음은 사이트에 등록된 12곳의 홈페이지와 상담 채널입니다. 두세 곳에 같은 요청서를 보낸 뒤 포함 조건을 나란히 확인하세요.</p>
+      <p>다음은 사이트에 등록된 ${travelAgencies.length}곳의 홈페이지와 상담 채널입니다. 두세 곳에 같은 요청서를 보낸 뒤 포함 조건을 나란히 확인하세요.</p>
       <div class="seo-static__grid" style="margin-top:18px;">${agencyCards}</div>
     </section>`;
 };

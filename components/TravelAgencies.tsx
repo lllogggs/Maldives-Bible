@@ -17,7 +17,6 @@ interface Agency {
 const agencies: Agency[] = [
   { name: '투어민', website: 'https://www.tourmin.co.kr', kakao_channel: 'https://pf.kakao.com/_LxbYBM' },
   { name: '푸른여행클럽', website: 'https://cafe.naver.com/honeymoonp', kakao_channel: 'https://pf.kakao.com/_UZNxgd' },
-  { name: '리얼몰디브', website: 'https://realmaldives.co.kr', kakao_channel: 'https://pf.kakao.com/_NcnxaG' },
   { name: '트레비아', website: 'https://www.trevia.co.kr', kakao_channel: 'https://pf.kakao.com/_xixjNQl' },
   { name: '나래여행사', website: 'http://www.nadree.net/', kakao_channel: null },
   { name: '하이몰디브', website: 'https://www.himaldives.co.kr/', kakao_channel: null },
