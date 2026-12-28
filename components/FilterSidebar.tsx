@@ -188,6 +188,34 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
       <div className="flex-1 overflow-y-auto px-5 pb-6">
         <FilterSection title="4박 리조트 참고가 (2인 · AI)" subtitle="항공권·이동비 별도">
           <div className="space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: '전체', min: MIN_BUDGET, max: MAX_BUDGET },
+                { label: '$4,500 이하', min: 0, max: 4500 },
+                { label: '$4,500~$7,500', min: 4500, max: 7500 },
+                { label: '$7,500~$12,000', min: 7500, max: 12000 },
+                { label: '$12,000+', min: 12000, max: MAX_BUDGET },
+              ].map(preset => {
+                const isSelected = filters.minPrice === preset.min && filters.maxPrice === preset.max;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      onFilterChange('minPrice', preset.min);
+                      onFilterChange('maxPrice', preset.max);
+                    }}
+                    className={`h-8 rounded-full border px-2.5 text-xs font-semibold transition-colors ${
+                      isSelected
+                        ? 'border-gray-900 bg-gray-900 text-white'
+                        : 'border-gray-200 bg-white text-gray-700 hover:border-gray-900'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold tabular-nums text-gray-700">
               <span>
                 {filters.minPrice > MIN_BUDGET

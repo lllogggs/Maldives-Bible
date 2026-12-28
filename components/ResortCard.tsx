@@ -8,6 +8,7 @@ import {
 import {
   formatKrwApprox,
   formatUsd,
+  getEstimatedTotalCouple,
   getEvidenceMeta,
   getProxiedImageUrl,
   getResortSlug,
@@ -58,6 +59,7 @@ const ResortCard: React.FC<ResortCardProps> = ({
 
   const evidence = getEvidenceMeta(resort.reviewSummary);
   const transfer = getTransferPathInfo(resort);
+  const totalEstimate = getEstimatedTotalCouple(resort);
   const firstPro = resort.reviewSummary?.pros?.[0]?.text?.trim();
 
   useEffect(() => {
@@ -273,8 +275,8 @@ const ResortCard: React.FC<ResortCardProps> = ({
             <span className="text-[15px] font-bold text-gray-950 sm:text-[16px]">{formatUsd(resort.price)}</span>
             <span className="ml-1.5 text-xs text-gray-500">{formatKrwApprox(resort.price)}</span>
           </div>
-          <span className="text-[11px] text-gray-400">
-            {transfer.costCouple > 0 ? `이동비 2인 ${formatUsd(transfer.costCouple)}` : '4박 참고가'}
+          <span className="text-[11px] font-medium text-gray-500">
+            {totalEstimate.hasTransferCost ? `이동 포함 ${formatUsd(totalEstimate.totalCouple)}` : '4박 참고가'}
           </span>
         </div>
       </div>

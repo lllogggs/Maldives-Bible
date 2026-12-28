@@ -51,32 +51,26 @@ const routeRows = [
 const FlightInfo: React.FC<FlightInfoProps> = ({ onShowResorts, onShowQuote }) => {
   return (
     <div className="animate-fade-in space-y-7 pb-12">
-      <section className="flex flex-col gap-2 border-b border-gray-200 pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <section className="border-b border-gray-200 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-brand-heading text-2xl text-gray-900 sm:text-3xl">
             몰디브 항공 일정 가이드
           </h1>
-          <p className="mt-1 text-sm text-gray-600">
-            인천(ICN) → 말레(MLE) 도착 시각에 따라 리조트 당일 이동 가능 여부가 달라집니다.
-          </p>
+          <span className="rounded-full border border-gray-200 px-2.5 py-0.5 text-xs font-semibold text-gray-600">
+            ICN → MLE
+          </span>
         </div>
-        <span className="w-fit rounded-full border border-gray-200 px-3 py-1 text-xs font-semibold text-gray-600">
-          ICN → MLE
-        </span>
+        <p className="mt-1.5 text-sm text-gray-600">
+          인천(ICN) → 말레(MLE) 도착 시각에 따라 리조트 당일 이동 가능 여부가 달라집니다.
+        </p>
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-gray-50 p-4 sm:p-5">
-        <div className="flex items-start gap-3">
-          <CalendarIcon className="mt-0.5 h-5 w-5 shrink-0 text-gray-700" />
-          <div>
-            <h2 className="font-brand-heading text-base text-gray-900">
-              말레 도착 시간과 리조트 이동수단을 함께 맞추세요
-            </h2>
-            <p className="mt-1 text-sm leading-6 text-gray-600">
-              리조트 이동시간에는 공항 수속·라운지 대기·환승 시간이 포함되지 않습니다. 도착 시간대에 맞는 이동수단부터 확인하는 편이 안전합니다.
-            </p>
-          </div>
-        </div>
+      <section className="flex items-start gap-2.5 border-l-2 border-gray-900 pl-3.5 text-xs leading-5 text-gray-600 sm:text-sm sm:leading-6">
+        <CalendarIcon className="mt-0.5 h-4 w-4 shrink-0 text-gray-700" />
+        <p>
+          <strong className="font-semibold text-gray-900">말레 도착 시간과 이동수단을 함께 맞추세요.</strong>{' '}
+          리조트 이동시간에는 공항 수속·라운지 대기·환승 시간이 포함되지 않습니다.
+        </p>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-3">

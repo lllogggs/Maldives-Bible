@@ -24,6 +24,7 @@ import {
   buildCriteriaBadges,
   buildShareSummary,
   countPreferredMatches,
+  findSimilarResorts,
   isFamilyFriendlyResort,
   parseCriteriaFromParam,
   serializeCriteriaToParam,
@@ -2837,6 +2838,8 @@ const App: React.FC = () => {
             ) : selectedResortId && selectedResort ? (
               <ResortDetail
                 resort={selectedResort}
+                similarResorts={findSimilarResorts(selectedResort, initialResorts, 3)}
+                compareList={compareList}
                 onBack={handleGoBackToList}
                 onShare={() => handleShareResort(selectedResort)}
                 isSharePending={isSharePending}
@@ -2844,6 +2847,7 @@ const App: React.FC = () => {
                 shortlistCount={compareList.length}
                 onToggleShortlist={handleToggleCompare}
                 onOpenCompare={handleShowCompare}
+                onSelectSimilarResort={handleViewDetails}
                 isImageEditMode={isImageEditMode}
                 onDeleteImage={handleDeleteResortImage}
               />

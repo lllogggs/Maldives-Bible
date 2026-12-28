@@ -114,13 +114,18 @@ const CATEGORIES: Array<{ id: CategoryKey; label: string }> = [
   { id: 'reviews', label: '후기 많음' },
 ];
 
-const detectActiveCategory = (filters: Filters, sortOption: SortOption): CategoryKey => {
+const detectActiveCategory = (filters: Filters, sortOption: SortOption): CategoryKey | null => {
+  const noRoomOrDining = filters.roomTypes.length === 0 && filters.minRestaurants === 0;
+  const fullBudget = filters.minPrice === 0 && filters.maxPrice === 50000;
+
   if (
     filters.transportation.length === 1 &&
     filters.transportation[0] === TransportationType.Boat &&
     !filters.familyFriendly &&
     !filters.hasPrivatePool &&
-    (filters.minSnorkeling ?? 0) === 0
+    (filters.minSnorkeling ?? 0) === 0 &&
+    fullBudget &&
+    noRoomOrDining
   ) {
     return 'boat';
   }
@@ -129,46 +134,73 @@ const detectActiveCategory = (filters: Filters, sortOption: SortOption): Categor
     filters.transportation[0] === TransportationType.Seaplane &&
     !filters.familyFriendly &&
     !filters.hasPrivatePool &&
-    (filters.minSnorkeling ?? 0) === 0
+    (filters.minSnorkeling ?? 0) === 0 &&
+    fullBudget &&
+    noRoomOrDining
   ) {
     return 'seaplane';
   }
-  if ((filters.minSnorkeling ?? 0) >= 4.5 && !filters.familyFriendly && !filters.hasPrivatePool) {
+  if (
+    (filters.minSnorkeling ?? 0) >= 4.5 &&
+    filters.transportation.length === 0 &&
+    !filters.familyFriendly &&
+    !filters.hasPrivatePool &&
+    fullBudget &&
+    noRoomOrDining
+  ) {
     return 'snorkeling';
   }
-  if (filters.hasPrivatePool && filters.roomTypes.includes('water') && !filters.familyFriendly) {
+  if (
+    filters.hasPrivatePool &&
+    filters.roomTypes.includes('water') &&
+    filters.transportation.length === 0 &&
+    !filters.familyFriendly &&
+    fullBudget
+  ) {
     return 'water-pool';
   }
-  if (filters.familyFriendly && !filters.hasPrivatePool) {
+  if (
+    filters.familyFriendly &&
+    filters.transportation.length === 0 &&
+    !filters.hasPrivatePool &&
+    fullBudget &&
+    noRoomOrDining
+  ) {
     return 'family';
   }
-  if (filters.minPrice === 0 && filters.maxPrice === 4500 && filters.transportation.length === 0) {
+  if (
+    filters.minPrice === 0 &&
+    filters.maxPrice === 4500 &&
+    filters.transportation.length === 0 &&
+    !filters.familyFriendly &&
+    !filters.hasPrivatePool &&
+    (filters.minSnorkeling ?? 0) === 0 &&
+    noRoomOrDining
+  ) {
     return 'value';
   }
   if (
     sortOption === 'reviews-desc' &&
     filters.transportation.length === 0 &&
-    filters.minPrice === 0 &&
-    filters.maxPrice === 50000 &&
+    fullBudget &&
     !filters.familyFriendly &&
     !filters.hasPrivatePool &&
-    (filters.minSnorkeling ?? 0) === 0
+    (filters.minSnorkeling ?? 0) === 0 &&
+    noRoomOrDining
   ) {
     return 'reviews';
   }
   if (
     filters.transportation.length === 0 &&
-    filters.minPrice === 0 &&
-    filters.maxPrice === 50000 &&
+    fullBudget &&
     !filters.familyFriendly &&
     !filters.hasPrivatePool &&
-    filters.roomTypes.length === 0 &&
-    (filters.minSnorkeling ?? 0) === 0 &&
-    filters.minRestaurants === 0
+    noRoomOrDining &&
+    (filters.minSnorkeling ?? 0) === 0
   ) {
     return 'all';
   }
-  return 'all';
+  return null;
 };
 
 const getBudgetPresetValue = (filters: Filters): string => {
@@ -206,6 +238,77 @@ const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
   const transportPreset = getTransportPresetValue(filters);
   const activeBadges = buildCriteriaBadges(filters, preferred);
   const activeCount = activeBadges.length;
+
+  const removableFilterChips: Array<{ id: string; label: string; onRemove: () => void }> = [];
+  if (filters.transportation.length > 0) {
+    const labelMap: Record<TransportationType, string> = {
+      [TransportationType.Boat]: '보트',
+      [TransportationType.Seaplane]: '수상비행기',
+      [TransportationType.Domestic]: '국내선',
+    };
+    filters.transportation.forEach(type => {
+      removableFilterChips.push({
+        id: `t-${type}`,
+        label: labelMap[type],
+        onRemove: () => onFilterChange('transportation', filters.transportation.filter(t => t !== type)),
+      });
+    });
+  }
+  if (filters.minPrice > 0 || filters.maxPrice < 50000) {
+    const budgetLabel =
+      filters.minPrice > 0 && filters.maxPrice < 50000
+        ? `$${filters.minPrice.toLocaleString()}~$${filters.maxPrice.toLocaleString()}`
+        : filters.maxPrice < 50000
+          ? `$${filters.maxPrice.toLocaleString()} 이하`
+          : `$${filters.minPrice.toLocaleString()} 이상`;
+    removableFilterChips.push({
+      id: 'budget',
+      label: budgetLabel,
+      onRemove: () => onBatchFilterChange({ minPrice: 0, maxPrice: 50000 }),
+    });
+  }
+  if (filters.familyFriendly) {
+    removableFilterChips.push({
+      id: 'family',
+      label: '가족·키즈클럽',
+      onRemove: () => onFilterChange('familyFriendly', false),
+    });
+  }
+  if (filters.roomTypes.includes('water')) {
+    removableFilterChips.push({
+      id: 'room-water',
+      label: '워터빌라',
+      onRemove: () => onFilterChange('roomTypes', filters.roomTypes.filter(r => r !== 'water')),
+    });
+  }
+  if (filters.roomTypes.includes('beach')) {
+    removableFilterChips.push({
+      id: 'room-beach',
+      label: '비치빌라',
+      onRemove: () => onFilterChange('roomTypes', filters.roomTypes.filter(r => r !== 'beach')),
+    });
+  }
+  if (filters.hasPrivatePool) {
+    removableFilterChips.push({
+      id: 'pool',
+      label: '개인풀',
+      onRemove: () => onFilterChange('hasPrivatePool', false),
+    });
+  }
+  if ((filters.minSnorkeling ?? 0) > 0) {
+    removableFilterChips.push({
+      id: 'snorkel',
+      label: `수중 ${filters.minSnorkeling}+`,
+      onRemove: () => onFilterChange('minSnorkeling', 0),
+    });
+  }
+  if (filters.minRestaurants > 0) {
+    removableFilterChips.push({
+      id: 'dining',
+      label: `레스토랑 ${filters.minRestaurants}곳+`,
+      onRemove: () => onFilterChange('minRestaurants', 0),
+    });
+  }
 
   const handleCategoryClick = (id: CategoryKey) => {
     const cleanPatch: Partial<Filters> = {
@@ -375,7 +478,31 @@ const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
         </div>
       </div>
 
-      {/* Row 3: Minimal Utility Line (Count + Active Reset + Borderless Sort) */}
+      {/* Removable Active Filter Chips (when any filter is active) */}
+      {removableFilterChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {removableFilterChips.map(chip => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={chip.onRemove}
+              className="inline-flex h-7 items-center gap-1 rounded-full bg-gray-100 pl-2.5 pr-2 text-xs font-semibold text-gray-800 hover:bg-gray-200"
+            >
+              <span>{chip.label}</span>
+              <XIcon className="h-3 w-3 text-gray-500" />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={onResetAll}
+            className="ml-1 text-xs font-semibold text-gray-500 underline underline-offset-2 hover:text-gray-950"
+          >
+            전체 해제
+          </button>
+        </div>
+      )}
+
+      {/* Row 3: Minimal Utility Line (Count + Borderless Sort) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
           <span className="font-semibold tabular-nums text-gray-900">
@@ -383,9 +510,9 @@ const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
           </span>
           <span className="hidden text-gray-300 sm:inline">|</span>
           <span className="hidden sm:inline">
-            4박 2인 참고가 (항공·이동비 별도 · 1 USD={REFERENCE_EXCHANGE_RATE_KRW.toLocaleString()}원)
+            4박 2인 참고가 · 이동 포함 합산가 병기 (항공 별도 · 1 USD={REFERENCE_EXCHANGE_RATE_KRW.toLocaleString()}원)
           </span>
-          {activeCount > 0 && (
+          {activeCount > 0 && removableFilterChips.length === 0 && (
             <button
               type="button"
               onClick={onResetAll}

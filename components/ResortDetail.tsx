@@ -19,12 +19,16 @@ import {
   REFERENCE_EXCHANGE_RATE_KRW,
   formatKrwApprox,
   formatUsd,
+  getEstimatedTotalCouple,
   getProxiedImageUrl,
   getTransferPathInfo,
 } from '../utils/resortInsights';
+import { getTransportationLabel } from './transportationLabels';
 
 interface ResortDetailProps {
   resort: Resort;
+  similarResorts?: Resort[];
+  compareList?: number[];
   onBack: () => void;
   onShare: () => void;
   isSharePending: boolean;
@@ -32,6 +36,7 @@ interface ResortDetailProps {
   shortlistCount: number;
   onToggleShortlist: (resortId: number) => void;
   onOpenCompare: () => void;
+  onSelectSimilarResort?: (resortId: number) => void;
   isImageEditMode?: boolean;
   onDeleteImage?: (resortId: number, imageIndex: number, imageUrl: string) => void;
 }
@@ -68,8 +73,41 @@ const AmenityPill: React.FC<{ label: string; value: boolean }> = ({ label, value
   </div>
 );
 
+const SimilarThumb: React.FC<{ resort: Resort }> = ({ resort }) => {
+  const [proxied, setProxied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const rawUrl = resort.imageUrls[0];
+  if (!rawUrl || failed) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-gray-100 px-3 text-center text-xs font-semibold text-gray-400">
+        {resort.name}
+      </div>
+    );
+  }
+  const src = proxied ? (getProxiedImageUrl(rawUrl) ?? rawUrl) : rawUrl;
+  return (
+    <img
+      src={src}
+      alt={resort.name}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (!proxied && getProxiedImageUrl(rawUrl)) {
+          setProxied(true);
+        } else {
+          setFailed(true);
+        }
+      }}
+      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+    />
+  );
+};
+
 const ResortDetail: React.FC<ResortDetailProps> = ({
   resort,
+  similarResorts = [],
+  compareList = [],
   onBack,
   onShare,
   isSharePending,
@@ -77,6 +115,7 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
   shortlistCount,
   onToggleShortlist,
   onOpenCompare,
+  onSelectSimilarResort,
   isImageEditMode = false,
   onDeleteImage,
 }) => {
@@ -105,6 +144,7 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
   const primaryImageCredit = displayedImages[0] ? imageCredits[displayedImages[0].originalIndex] : undefined;
 
   const transfer = getTransferPathInfo(resort);
+  const totalEstimate = getEstimatedTotalCouple(resort);
   const canShortlist = shortlistCount < 3 || isShortlisted;
   const canDeleteImages = Boolean(isImageEditMode && onDeleteImage && actualImages.length > 0);
   const quoteHref = `/quote-comparison/?resorts=${encodeURIComponent(resort.name)}`;
@@ -300,11 +340,22 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <div className="tabular-nums sm:text-right">
-            <p className="text-xs text-gray-500">4박 2인 참고가 (올인클루시브)</p>
-            <p className="text-2xl font-bold text-gray-900">
-              {formatUsd(resort.price)}{' '}
-              <span className="text-sm font-medium text-gray-500">{formatKrwApprox(resort.price)}</span>
+            <p className="text-xs text-gray-500">
+              {totalEstimate.hasTransferCost
+                ? '4박 숙박 + 2인 왕복 이동 합산 (항공 별도)'
+                : '4박 2인 참고가 (올인클루시브 · 이동비 별도)'}
             </p>
+            <p className="text-2xl font-bold text-gray-900">
+              {formatUsd(totalEstimate.totalCouple)}{' '}
+              <span className="text-sm font-medium text-gray-500">
+                {formatKrwApprox(totalEstimate.totalCouple)}
+              </span>
+            </p>
+            {totalEstimate.hasTransferCost && (
+              <p className="mt-0.5 text-xs text-gray-500">
+                숙박 {formatUsd(totalEstimate.stayPrice)} + 2인 이동비 {formatUsd(totalEstimate.transferCouple)}
+              </p>
+            )}
           </div>
           {resort.homepageUrl && (
             <a
@@ -363,9 +414,9 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
         </div>
       </section>
 
-      {/* Reviews & Editor Review */}
-      <ResortReviewSummary resortId={resort.id} resortName={resort.name} summary={resort.reviewSummary} variant="detail" />
+      {/* Editorial Review & Traveler Reviews */}
       <ResortEditorReview resortId={resort.id} review={resort.editorReview} />
+      <ResortReviewSummary resortId={resort.id} resortName={resort.name} summary={resort.reviewSummary} variant="detail" />
 
       {/* Specs & Amenities */}
       <section className="grid gap-8 border-t border-gray-200 pt-7 md:grid-cols-2">
@@ -406,13 +457,92 @@ const ResortDetail: React.FC<ResortDetailProps> = ({
         </div>
       </section>
 
+      {/* Similar Resorts for Immediate Comparison */}
+      {similarResorts.length > 0 && onSelectSimilarResort && (
+        <section className="mt-10 border-t border-gray-200 pt-7" aria-labelledby={`similar-resorts-${resort.id}`}>
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 id={`similar-resorts-${resort.id}`} className="font-brand-heading text-lg text-gray-900">
+                비슷한 조건으로 함께 비교해 보세요
+              </h2>
+              <p className="mt-0.5 text-xs text-gray-500">
+                예산대와 이동수단이 유사한 리조트를 바로 비교함에 담을 수 있습니다.
+              </p>
+            </div>
+          </div>
+
+          <div className="-mx-4 mt-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0">
+            {similarResorts.map(item => {
+              const itemShortlisted = compareList.includes(item.id);
+              const itemCanToggle = shortlistCount < 3 || itemShortlisted;
+              const itemTotal = getEstimatedTotalCouple(item);
+              return (
+                <article
+                  key={item.id}
+                  className="group flex w-[76vw] max-w-[280px] shrink-0 snap-start flex-col sm:w-auto sm:max-w-none"
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => onSelectSimilarResort(item.id)}
+                      className="h-full w-full"
+                      aria-label={`${item.name} 상세 보기`}
+                    >
+                      <SimilarThumb resort={item} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleShortlist(item.id)}
+                      disabled={!itemCanToggle}
+                      aria-pressed={itemShortlisted}
+                      className={`absolute right-2.5 top-2.5 inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold backdrop-blur-md transition-colors disabled:opacity-40 ${
+                        itemShortlisted ? 'bg-gray-950 text-white' : 'bg-black/50 text-white hover:bg-black/70'
+                      }`}
+                    >
+                      {itemShortlisted ? '✓ 담김' : '+ 비교'}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSelectSimilarResort(item.id)}
+                    className="mt-2.5 text-left"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="truncate text-sm font-bold text-gray-900 group-hover:underline">
+                        {item.name}
+                      </h3>
+                      <span className="shrink-0 text-xs font-semibold tabular-nums text-gray-700">
+                        ★ {item.rating.toFixed(1)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-gray-500">
+                      {getTransportationLabel(item.transportation)} {item.travelTime}분 · 수중 {item.snorkelingQuality}/5
+                    </p>
+                    <p className="mt-1 text-sm font-bold tabular-nums text-gray-900">
+                      {formatUsd(itemTotal.totalCouple)}{' '}
+                      <span className="text-xs font-normal text-gray-500">
+                        {itemTotal.hasTransferCost
+                          ? `(${formatKrwApprox(itemTotal.totalCouple)} · 이동 포함)`
+                          : `(${formatKrwApprox(itemTotal.totalCouple)} · 4박)`}
+                      </span>
+                    </p>
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Single Clean Sticky Bottom Bar */}
       <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="hidden min-w-0 sm:block">
             <p className="truncate text-sm font-bold text-gray-900">{resort.name}</p>
             <p className="text-xs tabular-nums text-gray-500">
-              {formatUsd(resort.price)} ({formatKrwApprox(resort.price)}) · 이동비 별도
+              {totalEstimate.hasTransferCost
+                ? `2인 합산 ${formatUsd(totalEstimate.totalCouple)} (${formatKrwApprox(totalEstimate.totalCouple)}) · 항공권 별도`
+                : `4박 ${formatUsd(resort.price)} (${formatKrwApprox(resort.price)}) · 이동비 별도`}
             </p>
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">

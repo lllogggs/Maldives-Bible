@@ -203,6 +203,49 @@ export const getProxiedImageUrl = (rawUrl: string): string | null => {
   return `/api/proxy-image?url=${encodeURIComponent(rawUrl)}`;
 };
 
+export interface EstimatedTotalCouple {
+  stayPrice: number;
+  transferCouple: number;
+  totalCouple: number;
+  hasTransferCost: boolean;
+}
+
+export const getEstimatedTotalCouple = (resort: Resort): EstimatedTotalCouple => {
+  const stayPrice = Math.max(0, resort.price || 0);
+  const transferCouple = resort.travelCost > 0 ? resort.travelCost * 2 : 0;
+  return {
+    stayPrice,
+    transferCouple,
+    totalCouple: stayPrice + transferCouple,
+    hasTransferCost: transferCouple > 0,
+  };
+};
+
+export const findSimilarResorts = (target: Resort, pool: Resort[], limit = 3): Resort[] => {
+  const targetTotal = getEstimatedTotalCouple(target).totalCouple;
+  const targetFamily = isFamilyFriendlyResort(target);
+
+  return pool
+    .filter(candidate => candidate.id !== target.id && candidate.imageUrls.length > 0)
+    .map(candidate => {
+      const candidateTotal = getEstimatedTotalCouple(candidate).totalCouple;
+      const priceGapRatio = targetTotal > 0 ? Math.abs(candidateTotal - targetTotal) / targetTotal : 1;
+      let score = 0;
+      if (candidate.transportation === target.transportation) score += 32;
+      if (priceGapRatio <= 0.15) score += 28;
+      else if (priceGapRatio <= 0.28) score += 18;
+      else if (priceGapRatio <= 0.45) score += 8;
+      if (Math.abs(candidate.snorkelingQuality - target.snorkelingQuality) <= 0.5) score += 14;
+      if (isFamilyFriendlyResort(candidate) === targetFamily) score += 10;
+      if (candidate.hasPrivatePool === target.hasPrivatePool) score += 6;
+      score += Math.min(10, (candidate.reviewSummary?.sourceCount ?? 0));
+      return { candidate, score, priceGapRatio };
+    })
+    .sort((a, b) => b.score - a.score || a.priceGapRatio - b.priceGapRatio || b.candidate.rating - a.candidate.rating)
+    .slice(0, limit)
+    .map(item => item.candidate);
+};
+
 export const buildComparisonHighlights = (resorts: Resort[]): ComparisonPriorityHighlight[] => {
   if (resorts.length < 2) return [];
   const highlights: ComparisonPriorityHighlight[] = [];
@@ -226,13 +269,13 @@ export const buildComparisonHighlights = (resorts: Resort[]): ComparisonPriority
       timeDiff > 0
         ? `최대 ${timeDiff}분 단축`
         : bestTravel.travelCost < worstTravel.travelCost
-          ? `이동비 1인 ${formatUsd(bestTravel.travelCost)}로 부담 적음`
-          : '대기 부담 적은 이동수단';
+          ? `이동비 1인 ${formatUsd(bestTravel.travelCost)}`
+          : '대기 부담 적음';
     highlights.push({
       id: 'travel',
       label: '이동 부담 최소',
       resortName: bestTravel.name,
-      detail: `${getTransportationLabel(bestTravel.transportation)} ${bestTravel.travelTime}분 (${extraNote})`,
+      detail: `${getTransportationLabel(bestTravel.transportation)} ${bestTravel.travelTime}분 · ${extraNote}`,
     });
   }
 
@@ -249,15 +292,28 @@ export const buildComparisonHighlights = (resorts: Resort[]): ComparisonPriority
     });
   }
 
-  const sortedByPrice = [...resorts].sort((a, b) => a.price - b.price || a.travelCost - b.travelCost);
-  if (sortedByPrice[0].price !== sortedByPrice[sortedByPrice.length - 1].price) {
-    const lowest = sortedByPrice[0];
-    const highest = sortedByPrice[sortedByPrice.length - 1];
+  const allHaveTransfer = resorts.every(r => r.travelCost > 0);
+  const getCostMetric = (r: Resort) => (allHaveTransfer ? getEstimatedTotalCouple(r).totalCouple : r.price);
+  const sortedByTotal = [...resorts].sort((a, b) => {
+    const diff = getCostMetric(a) - getCostMetric(b);
+    if (diff !== 0) return diff;
+    return (TRANSFER_FATIGUE_RANK[a.transportation] ?? 9) - (TRANSFER_FATIGUE_RANK[b.transportation] ?? 9);
+  });
+  const lowestCost = getCostMetric(sortedByTotal[0]);
+  const highestCost = getCostMetric(sortedByTotal[sortedByTotal.length - 1]);
+
+  if (lowestCost !== highestCost) {
+    const tiedLowest = sortedByTotal.filter(r => getCostMetric(r) === lowestCost);
+    const label = allHaveTransfer ? '2인 합산 최저가' : '가장 낮은 참고가';
+    const resortName =
+      tiedLowest.length > 1
+        ? tiedLowest.map(r => r.name).join(' · ')
+        : tiedLowest[0].name;
     highlights.push({
       id: 'price',
-      label: '가장 낮은 참고가',
-      resortName: lowest.name,
-      detail: `${formatUsd(lowest.price)} (${formatKrwApprox(lowest.price)} · 차이 ${formatUsd(highest.price - lowest.price)})`,
+      label: tiedLowest.length > 1 ? `${label} (공동)` : label,
+      resortName,
+      detail: `${formatUsd(lowestCost)} (${formatKrwApprox(lowestCost)} · 차이 ${formatUsd(highestCost - lowestCost)})`,
     });
   }
 

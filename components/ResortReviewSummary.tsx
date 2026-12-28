@@ -41,6 +41,34 @@ const isSafeSourceUrl = (value: string) => {
   }
 };
 
+const parseSourceTimestamp = (value?: string): number => {
+  if (!value) return 0;
+  const normalized = /^\d{8}$/.test(value)
+    ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`
+    : value;
+  const time = Date.parse(normalized);
+  return Number.isNaN(time) ? 0 : time;
+};
+
+const SOURCE_TOPIC_RULES: Array<{ label: string; pattern: RegExp }> = [
+  { label: '워터빌라', pattern: /워터\s*빌라|오션\s*빌라|오션\s*풀|수상\s*빌라/i },
+  { label: '비치빌라', pattern: /비치\s*빌라|비치\s*풀|해변/i },
+  { label: '레스토랑·식사', pattern: /레스토랑|식당|조식|디너|식사|맛집|바\b|올인클루시브|올인/i },
+  { label: '스노클링·수중', pattern: /스노클링|수중|리프|물고기|거북이|라군/i },
+  { label: '스파·부대시설', pattern: /스파|마사지|키즈|수영장|익스커션|액티비티/i },
+  { label: '이동·도착', pattern: /말레|수상비행기|국내선|보트|이동|도착|라운지/i },
+  { label: '가족·아이', pattern: /가족|아이|아기|키즈|부모님|효도/i },
+];
+
+const extractVerifiedSourceTopics = (titles: string[]): Array<{ label: string; count: number }> => {
+  if (titles.length < 3) return [];
+  const counts = SOURCE_TOPIC_RULES.map(rule => ({
+    label: rule.label,
+    count: titles.filter(title => rule.pattern.test(title)).length,
+  })).filter(item => item.count >= 2);
+  return counts.sort((a, b) => b.count - a.count).slice(0, 4);
+};
+
 const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
   resortId,
   summary,
@@ -81,13 +109,15 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
 
   if (variant === 'compact') return null;
 
-  const sources = (Array.isArray(activeSummary?.sources) ? activeSummary.sources : []).filter(
-    source => source && typeof source.title === 'string' && source.title.trim() && isSafeSourceUrl(source.url)
-  );
+  const sources = (Array.isArray(activeSummary?.sources) ? activeSummary.sources : [])
+    .filter(source => source && typeof source.title === 'string' && source.title.trim() && isSafeSourceUrl(source.url))
+    .sort((a, b) => parseSourceTimestamp(b.publishedAt) - parseSourceTimestamp(a.publishedAt));
   const reviewedAt = formatDate(activeSummary?.reviewedAt);
+  const verifiedTopics = extractVerifiedSourceTopics(sources.map(s => s.title));
   const isSparseSummary = pros.length + cons.length <= 2;
-  const inlineSources = isSparseSummary ? sources.slice(0, 2) : [];
-  const collapsedSources = isSparseSummary ? sources.slice(2) : sources;
+  const inlineCount = !hasReviewPoints ? 4 : isSparseSummary ? 3 : 0;
+  const inlineSources = inlineCount > 0 ? sources.slice(0, inlineCount) : [];
+  const collapsedSources = inlineCount > 0 ? sources.slice(inlineCount) : sources;
   const hasTwoColumns = pros.length > 0 && cons.length > 0;
 
   return (
@@ -103,6 +133,20 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
         </div>
         {reviewedAt && <span className="text-xs text-gray-400">{reviewedAt} 기준</span>}
       </div>
+
+      {verifiedTopics.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-medium text-gray-500">후기 주요 주제:</span>
+          {verifiedTopics.map(topic => (
+            <span
+              key={topic.label}
+              className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700"
+            >
+              {topic.label} ({topic.count})
+            </span>
+          ))}
+        </div>
+      )}
 
       {hasReviewPoints ? (
         <div className={`mt-4 grid gap-4 ${hasTwoColumns ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
@@ -145,6 +189,10 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
             </div>
           )}
         </div>
+      ) : sources.length > 0 ? (
+        <p className="mt-3 text-sm leading-6 text-gray-600">
+          실제 방문 블로그 후기 {sources.length}건이 연결되어 있습니다. 최신 방문 후기에서 객실·식사·이동 컨디션을 바로 확인해 보세요.
+        </p>
       ) : (
         <p className="mt-3 text-sm text-gray-500">
           아직 정리된 한국어 후기가 적습니다. 공식 홈페이지와 최근 블로그 후기를 함께 확인해 주세요.
@@ -153,7 +201,7 @@ const ResortReviewSummary: React.FC<ResortReviewSummaryProps> = ({
 
       {inlineSources.length > 0 && (
         <div className="mt-4">
-          <p className="text-xs font-semibold text-gray-500">참고한 블로그 후기 원문</p>
+          <p className="text-xs font-semibold text-gray-500">최신 블로그 후기 원문</p>
           <ul className="mt-2 grid gap-2 sm:grid-cols-2">
             {inlineSources.map((source, index) => {
               const publishedAt = formatDate(source.publishedAt);

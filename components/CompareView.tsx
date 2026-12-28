@@ -15,6 +15,7 @@ import {
   buildShareSummary,
   formatKrwApprox,
   formatUsd,
+  getEstimatedTotalCouple,
   getEvidenceMeta,
   getProxiedImageUrl,
 } from '../utils/resortInsights';
@@ -88,15 +89,37 @@ type CompareRow = {
 
 const COMPARE_ROWS: CompareRow[] = [
   {
+    id: 'totalCouple',
+    section: '비용 · 이동',
+    label: '2인 합산 참고가',
+    helper: `4박+이동비 · 항공 별도`,
+    getCompareValue: r => getEstimatedTotalCouple(r).totalCouple,
+    bestSelector: 'min',
+    render: r => {
+      const est = getEstimatedTotalCouple(r);
+      return (
+        <div className="tabular-nums">
+          <div className="text-sm font-bold text-gray-900 sm:text-base">{formatUsd(est.totalCouple)}</div>
+          <div className="text-[11px] font-medium text-gray-600">{formatKrwApprox(est.totalCouple)}</div>
+          <div className="mt-0.5 text-[10px] text-gray-400">
+            {est.hasTransferCost
+              ? `숙박 ${formatUsd(est.stayPrice)} + 이동 ${formatUsd(est.transferCouple)}`
+              : `숙박 ${formatUsd(est.stayPrice)} · 이동 별도`}
+          </div>
+        </div>
+      );
+    },
+  },
+  {
     id: 'price',
     section: '비용 · 이동',
-    label: '4박 2인 참고가',
+    label: '4박 숙박 참고가',
     helper: `AI 기준 · 1 USD=${REFERENCE_EXCHANGE_RATE_KRW.toLocaleString()}원`,
     getCompareValue: r => r.price,
     bestSelector: 'min',
     render: r => (
       <div className="tabular-nums">
-        <div className="text-sm font-bold text-gray-900 sm:text-base">{formatUsd(r.price)}</div>
+        <div className="text-sm font-semibold text-gray-900">{formatUsd(r.price)}</div>
         <div className="text-[11px] text-gray-500">{formatKrwApprox(r.price)}</div>
       </div>
     ),
@@ -384,7 +407,7 @@ const CompareView: React.FC<CompareViewProps> = ({
   };
 
   return (
-    <div className="animate-fade-in space-y-6 pb-12">
+    <div className="animate-fade-in space-y-4 pb-12 sm:space-y-6">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -426,36 +449,41 @@ const CompareView: React.FC<CompareViewProps> = ({
       )}
 
       <div>
-        <h1 ref={headingRef} tabIndex={-1} className="font-brand-heading text-2xl text-gray-900 outline-none sm:text-3xl">
+        <h1 ref={headingRef} tabIndex={-1} className="font-brand-heading text-xl text-gray-900 outline-none sm:text-3xl">
           리조트 {resorts.length}곳 비교
         </h1>
-        <p className="mt-1.5 text-sm leading-6 text-gray-600">{summaryLine}</p>
+        <p className="mt-1 text-xs leading-5 text-gray-600 sm:text-sm sm:leading-6">{summaryLine}</p>
 
         {highlights.length > 0 && (
           <div
-            className={`mt-4 grid gap-3 ${
+            className={`mt-3 grid gap-2 sm:mt-4 sm:gap-3 ${
               highlights.length === 1
                 ? 'grid-cols-1'
                 : highlights.length === 2
-                  ? 'sm:grid-cols-2'
-                  : 'sm:grid-cols-3'
+                  ? 'grid-cols-2'
+                  : 'grid-cols-2 sm:grid-cols-3'
             }`}
           >
-            {highlights.map(item => (
-              <div key={item.id} className="rounded-xl border border-gray-200 p-3.5">
-                <p className="text-xs font-semibold text-sky-700">{item.label}</p>
-                <p className="font-brand-heading mt-0.5 text-base text-gray-900">{item.resortName}</p>
-                <p className="mt-0.5 text-xs text-gray-500">{item.detail}</p>
+            {highlights.map((item, idx) => (
+              <div
+                key={item.id}
+                className={`rounded-xl border border-gray-200 p-2.5 sm:p-3.5 ${
+                  highlights.length === 3 && idx === 2 ? 'col-span-2 sm:col-span-1' : ''
+                }`}
+              >
+                <p className="text-[11px] font-semibold text-sky-700 sm:text-xs">{item.label}</p>
+                <p className="font-brand-heading mt-0.5 line-clamp-2 text-sm leading-snug text-gray-900 sm:text-base">{item.resortName}</p>
+                <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-gray-500 sm:text-xs">{item.detail}</p>
               </div>
             ))}
           </div>
         )}
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {resorts.length === 3 && (
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        {resorts.length === 3 ? (
           <div className="md:hidden">
-            <p className="text-xs font-semibold text-gray-500">
+            <p className="text-[11px] font-semibold text-gray-500">
               비교할 2곳 선택 · 다른 리조트를 누르면 순서대로 교체됩니다
             </p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -480,6 +508,16 @@ const CompareView: React.FC<CompareViewProps> = ({
               })}
             </div>
           </div>
+        ) : (
+          !isSharedReadOnly && resorts.length === 2 && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-fit text-xs font-semibold text-gray-600 underline underline-offset-4 hover:text-gray-950"
+            >
+              + 1곳 더 담아 3곳 비교하기
+            </button>
+          )
         )}
 
         <label className="inline-flex cursor-pointer items-center gap-2 self-end text-xs font-semibold text-gray-700 sm:ml-auto">

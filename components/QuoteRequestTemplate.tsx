@@ -116,21 +116,21 @@ const QuoteRequestTemplate: React.FC<QuoteRequestTemplateProps> = ({
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-5 sm:p-6" aria-labelledby="quote-template-title">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="max-w-2xl">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 max-w-2xl">
           <h2 id="quote-template-title" className="font-brand-heading text-lg text-gray-900">
             같은 조건의 견적 요청문 만들기
           </h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-xs leading-5 text-gray-500 sm:text-sm">
             조건을 한 번만 입력해 복사한 뒤 여행사 2~3곳에 동일하게 보내 총액을 비교하세요.
           </p>
         </div>
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gray-900 px-4 text-xs font-bold text-white hover:bg-black sm:text-sm"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-gray-900 px-3.5 text-xs font-bold text-white hover:bg-black sm:h-10 sm:px-4 sm:text-sm"
         >
-          {copyStatus === 'copied' && <CheckCircleIcon className="h-4 w-4" />}
+          {copyStatus === 'copied' && <CheckCircleIcon className="h-3.5 w-3.5" />}
           {copyStatus === 'copied' ? '복사됨' : '바로 복사'}
         </button>
       </div>

@@ -16,6 +16,7 @@ import {
 import {
   formatKrwApprox,
   formatUsd,
+  getEstimatedTotalCouple,
   getProxiedImageUrl,
   isFamilyFriendlyResort,
 } from '../utils/resortInsights';
@@ -106,7 +107,7 @@ const startSteps = [
   },
 ];
 
-const ResortThumb: React.FC<{ resort: Resort }> = ({ resort }) => {
+const ResortThumb: React.FC<{ resort: Resort; eager?: boolean }> = ({ resort, eager = false }) => {
   const [proxiedUrls, setProxiedUrls] = useState<Set<string>>(new Set());
   const [failedUrls, setFailedUrls] = useState<Set<string>>(new Set());
   const validUrls = (Array.isArray(resort.imageUrls) ? resort.imageUrls : []).filter(
@@ -127,7 +128,7 @@ const ResortThumb: React.FC<{ resort: Resort }> = ({ resort }) => {
     <img
       src={src}
       alt={resort.name}
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
@@ -345,39 +346,44 @@ const ResortSelectionTips: React.FC<ResortSelectionTipsProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {section.resorts.map(resort => (
-                  <button
-                    key={resort.id}
-                    type="button"
-                    onClick={() => onViewResortDetail?.(resort.id)}
-                    className="group text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2"
-                  >
-                    <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-gray-100">
-                      <ResortThumb resort={resort} />
-                    </div>
-                    <div className="mt-2.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="truncate text-sm font-bold text-gray-900 group-hover:underline">
-                          {resort.name}
-                        </h3>
-                        <span className="shrink-0 text-xs font-semibold text-gray-700">
-                          ★ {resort.rating.toFixed(1)}
-                        </span>
+              <div className="-mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
+                {section.resorts.map((resort, resortIdx) => {
+                  const totalEst = getEstimatedTotalCouple(resort);
+                  return (
+                    <button
+                      key={resort.id}
+                      type="button"
+                      onClick={() => onViewResortDetail?.(resort.id)}
+                      className="group w-[78vw] max-w-[300px] shrink-0 snap-start text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 sm:w-auto sm:max-w-none"
+                    >
+                      <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-gray-100">
+                        <ResortThumb resort={resort} eager={section.id === 'boat' && resortIdx < 2} />
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-gray-500">
-                        {getTransportationLabel(resort.transportation)} {resort.travelTime}분 · 수중 {resort.snorkelingQuality}/5
-                        {resort.hasKidsClub ? ' · 키즈클럽' : ''}
-                      </p>
-                      <p className="mt-1 text-sm font-bold tabular-nums text-gray-900">
-                        {formatUsd(resort.price)}{' '}
-                        <span className="text-xs font-normal text-gray-500">
-                          ({formatKrwApprox(resort.price)} · 4박 2인 참고)
-                        </span>
-                      </p>
-                    </div>
-                  </button>
-                ))}
+                      <div className="mt-2.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h3 className="truncate text-sm font-bold text-gray-900 group-hover:underline">
+                            {resort.name}
+                          </h3>
+                          <span className="shrink-0 text-xs font-semibold text-gray-700">
+                            ★ {resort.rating.toFixed(1)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-gray-500">
+                          {getTransportationLabel(resort.transportation)} {resort.travelTime}분 · 수중 {resort.snorkelingQuality}/5
+                          {resort.hasKidsClub ? ' · 키즈클럽' : ''}
+                        </p>
+                        <p className="mt-1 text-sm font-bold tabular-nums text-gray-900">
+                          {formatUsd(totalEst.totalCouple)}{' '}
+                          <span className="text-xs font-normal text-gray-500">
+                            {totalEst.hasTransferCost
+                              ? `(${formatKrwApprox(totalEst.totalCouple)} · 이동 포함)`
+                              : `(${formatKrwApprox(resort.price)} · 4박 참고)`}
+                          </span>
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
           ))}
